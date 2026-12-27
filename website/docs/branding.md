@@ -8,7 +8,7 @@ description: Ammit wordmarks, palette, voice, and security verdict terminology.
 
 ## Tagline
 
-**Docker diagnostics and security, without the noise.**
+**Container security across runtimes, clusters, and artifacts, without the noise.**
 
 For campaign and visual lockups, the shorter brand line is:
 **Weigh every container.**

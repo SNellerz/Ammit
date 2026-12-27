@@ -29,10 +29,11 @@ Stdout is reserved for protocol messages; diagnostics use stderr.
 
 ## Tools
 
-The server exposes read-only tools for `list`, `get-config`, `scan-container`,
-`scan-all`, `scan-host`, `audit`, `coverage`, `explain-rule`, `stats`, and
-`recommend`. Use `audit` for the canonical AI-ready report and `coverage` when
-an agent only needs to decide which checks can be trusted.
+The server exposes 14 read-only tools: `list`, `get-config`, `scan-container`,
+`scan-all`, `scan-host`, `audit`, `coverage`, `attack-paths`,
+`plan-remediation`, `verify-remediation`, `compare-audits`, `explain-rule`,
+`stats`, and `recommend`. Use `audit` for the canonical AI-ready report and
+`coverage` when an agent only needs to decide which checks can be trusted.
 Both `audit` and `coverage` accept an optional `source` argument. Set it to
 `oci` with a layout directory or archive path, to `podman` to use the Podman
 API configured by `CONTAINER_HOST`, or to `compose` with an optional
@@ -49,8 +50,10 @@ and `compare-audits` computes stable fingerprint differences.
 The generated standards and conformance schemas, plus standards documentation,
 are available as MCP resources.
 
-Every tool is annotated read-only. The Docker client performs GET requests and
-does not expose start, stop, create, remove, or mutation tools.
+Every tool is annotated read-only. Runtime API clients perform inspection-only
+requests, and command-backed collectors invoke read-only `crictl`, `kubectl`, or
+Compose rendering commands. No MCP tool starts, stops, creates, removes, or
+changes workloads.
 
 ## Resources and secrets
 

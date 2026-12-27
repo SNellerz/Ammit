@@ -18,8 +18,8 @@ ammit --cve scan api
 |---|---|
 | `-H, --host <endpoint>` | Select the Docker endpoint |
 | `--no-color` | Disable ANSI color |
-| `--source <source>` | Audit source: `docker`, `podman`, `oci`, `compose`, or `containerd` |
-| `--selector <service>` | Select one Compose service |
+| `--source <source>` | Audit source: `docker`, `podman`, `oci`, `compose`, `containerd`, or `kubernetes` |
+| `--selector <value>` | Select a Compose service or Kubernetes label selector |
 | `--cri-endpoint <endpoint>` | Select the CRI runtime endpoint |
 | `--namespace <namespace>` | Select the Kubernetes namespace |
 | `--context <context>` | Select the Kubernetes context |
@@ -27,7 +27,7 @@ ammit --cve scan api
 | `--format <format>` | `text`, `json`, `json-compact`, `ai`, or `sarif` |
 | `--json` | Alias for `--format json` |
 | `--policy <path>` | Load an explicit policy file |
-| `--all` | Scan or audit every container |
+| `--all` | Audit or scan all supported targets |
 | `--min-severity <level>` | Hide lower-impact findings |
 | `--no-pass` | Omit passing checks |
 | `--fail-on <level>` | Exit `20` for an active finding at or above the threshold |
@@ -38,6 +38,11 @@ ammit --cve scan api
 | `--trivy-severity <list>` | Filter Trivy severities |
 | `--timeout <duration>` | Set the Docker API request timeout |
 | `--image-max-age <duration>` | Set the maximum accepted image age |
+| `--baseline <path>` | Compare a single audit with a saved baseline |
+| `--save-baseline <path>` | Save the current single-target audit as a baseline |
+| `--finding <ID>` | Select a finding for remediation planning or verification |
+| `--conformance <path>` | Select a conformance corpus |
+| `--strict` | Fail when a conformance case fails |
 | `--watch` | Stream live `stats` output |
 | `--watch-interval <duration>` | Set the live statistics interval |
 | `-h, --help` | Show help |

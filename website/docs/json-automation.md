@@ -37,8 +37,30 @@ JSON compact mode omits the rendered `output` field. Scan reports include
 `provenance` (container/image/daemon/version timestamps) and a `verdict`.
 When `--fail-on` is configured, `data.policy` records the threshold and result.
 
+Canonical `audit` reports additionally include coverage, confidence, unknowns,
+attack paths, and an optional baseline `diff`. `--format ai` returns a standalone
+compact AI document rather than an envelope. It is supported for `audit` and
+`attack-paths`.
+
+Baselines are separate versioned JSON documents:
+
+```sh
+ammit audit api --save-baseline before.json --format json-compact
+ammit audit api --baseline before.json --format json-compact
+ammit audit api --save-baseline after.json --format json-compact
+ammit diff before.json after.json --format json-compact
+```
+
+`conformance` also writes its own report rather than an envelope:
+
+```sh
+ammit conformance --strict
+```
+
 SARIF 2.1.0 contains registered rule metadata, results, logical container
 locations, and stable `partialFingerprints` suitable for code-scanning upload.
+It is supported for `audit`, `scan`, `host`, and `all`, not for baseline,
+standards, conformance, or remediation commands.
 
 ## Error format
 

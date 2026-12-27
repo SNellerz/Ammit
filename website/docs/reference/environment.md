@@ -43,3 +43,7 @@ that must not reveal environment values.
 `$XDG_RUNTIME_DIR/podman/podman.sock`, then the rootful
 `/run/podman/podman.sock` fallback. SSH endpoints are rejected; expose a local
 API socket or TCP endpoint instead.
+
+`CONTAINER_RUNTIME_ENDPOINT` may be used by `crictl` to select the containerd
+or CRI socket. Kubernetes resolution inherits the normal `KUBECONFIG` behavior
+from `kubectl`.

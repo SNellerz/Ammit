@@ -4,13 +4,17 @@
 
 **Weigh every container. Devour the unworthy.**
 
-ammit is a lightweight container diagnostics and security CLI for Docker workloads. It inspects runtime configuration, network posture, performance metrics, and security risk from one static binary with no third-party Go dependencies.
+ammit is a lightweight container diagnostics and security CLI for runtime,
+cluster, and image artifact targets. It inspects configuration, coverage,
+attack paths, performance metrics, and security risk from one static binary
+with no third-party Go dependencies.
 
 ## Why ammit
 
 - Minimal operational footprint: static binary, scratch-compatible image, no runtime service.
 - Fast operator loop: list, inspect, measure, recommend, and scan from one command surface.
-- Security-first diagnostics: built-in misconfiguration checks plus optional Trivy CVE scans.
+- Security-first diagnostics: built-in misconfiguration checks plus optional
+  Docker Trivy scans.
 - Automation-ready: stable JSON envelopes, typed data payloads, deterministic error and exit codes.
 
 ## Table of contents
@@ -163,7 +167,7 @@ FLAGS (may appear before or after the command):
         --format string            text, json, json-compact, ai, or sarif (default: text)
         --json                     Alias for --format json
         --policy path              Policy file (default: ./.ammit.json, then XDG config)
-        --all                      Scan/audit every container
+        --all                      Audit or scan all supported targets
         --min-severity severity    Hide findings below CRITICAL, HIGH, MEDIUM, LOW, or INFO
         --no-pass                  Omit passing checks
         --fail-on severity         Exit 20 when a finding meets this severity threshold
@@ -174,12 +178,17 @@ FLAGS (may appear before or after the command):
         --trivy-severity list      Limit Trivy findings to severities
         --timeout duration         Docker API request timeout (default: 30s)
         --image-max-age duration   Maximum image age in scan/all (default: 180d)
-        --source string            Audit source: docker, podman, oci, or compose (default: docker)
-        --selector string          Select one Compose service
+        --source string            Audit source: docker, podman, oci, compose, containerd, or kubernetes
+        --selector string          Select one Compose service or Kubernetes label selector
         --cri-endpoint string      CRI runtime endpoint
         --namespace string         Kubernetes namespace
         --context string           Kubernetes context
         --kubeconfig string        Kubernetes kubeconfig path
+        --baseline path            Compare an audit with a saved baseline
+        --save-baseline path       Save a schema-versioned audit baseline
+        --finding ID               Finding to plan or verify
+        --conformance path         Select the public conformance corpus
+        --strict                   Fail if conformance cases fail
         --watch                    Stream live stats (stats command only)
         --watch-interval duration  Refresh interval for --watch (default: 2s)
     -h, --help                     Show help
@@ -188,7 +197,8 @@ FLAGS (may appear before or after the command):
 
 ### Security policy
 
-`scan`, `scan --all`, `all`, and `host` load `--policy <path>`, then
+`audit`, `attack-paths`, `plan-remediation`, `verify-remediation`, `scan`,
+`scan --all`, `all`, and `host` load `--policy <path>`, then
 `./.ammit.json`, then `$XDG_CONFIG_HOME/ammit/policy.json` (falling back to
 `$HOME/.config/ammit/policy.json`). A command-line `--fail-on` overrides the
 file's `fail_on`.
@@ -240,12 +250,14 @@ use stderr.
 {"command":"ammit","args":["mcp"],"env":{"DOCKER_HOST":"unix:///var/run/docker.sock"}}
 ```
 
-The server exposes read-only `list`, `get-config`, `scan-container`,
-`scan-all`, `scan-host`, `audit`, `coverage`, `explain-rule`, `stats`, and
-`recommend` tools. `audit` is the canonical AI-oriented report; `coverage`
-returns the observation domains and unknowns without the full findings list.
-It also exposes Phase 6 JSON Schemas and generated rule documentation as MCP
-resources. Tool inputs use closed, hand-written JSON Schemas; tool results
+The server exposes 14 read-only tools: `list`, `get-config`, `scan-container`,
+`scan-all`, `scan-host`, `audit`, `coverage`, `attack-paths`,
+`plan-remediation`, `verify-remediation`, `compare-audits`, `explain-rule`,
+`stats`, and `recommend`. `audit` is the canonical AI-oriented report;
+`coverage` returns observation domains and unknowns without the full finding
+set.
+It also exposes generated version-1 schemas, standards metadata, and rule
+documentation as MCP resources. Tool inputs use closed JSON Schemas; tool results
 include JSON text plus a typed `structuredContent` payload.
 
 Canonical audit reports distinguish `observed`, `inferred`, `absent`, and
@@ -297,7 +309,10 @@ ammit --json scan my-api --cve
 ammit scan --all --format sarif --fail-on HIGH --no-pass
 ```
 
-Each command collects its data exactly once: the `output` field is the rendered text and `data` is the typed payload from the same sample, so the two never disagree.
+Most command JSON output uses an envelope whose `output` field is the rendered
+text and `data` is the typed payload from the same collection. `ai` output is a
+standalone compact audit/path document, and `conformance` emits a standalone
+validation report.
 
 Envelope shape:
 
@@ -372,12 +387,12 @@ Built-in checks run without external tools:
 - Read-only root filesystem and no-new-privileges posture.
 - Public bind exposure on all interfaces.
 
-Use `ammit host` for daemon-only checks. `--image-max-age` accepts Go durations or day
+Use `ammit host` for Docker daemon-only checks. `--image-max-age` accepts Go durations or day
 suffixes such as `90d`.
 
 Optional CVE mode:
 
-- Add `--cve` to `scan` or `all`.
+- Add `--cve` to Docker `scan`, `audit`, or `all`.
 - Uses Trivy if available on PATH.
 - `--trivy-scanners` selects `vuln`, `secret`, and/or `misconfig`; the default is `vuln`.
 - `--trivy-severity` accepts a comma-separated Trivy severity filter.
@@ -420,19 +435,28 @@ Core palette:
 - Ma'at parchment: `#E9DCC0`
 - Heart crimson: `#A32D2D`
 
+## Source support
+
+- Docker and Podman use read-only compatible Engine APIs.
+- OCI layouts and archives are parsed directly without a daemon.
+- Compose uses rendered `docker compose config --format json`; Ammit does not
+  parse arbitrary YAML itself.
+- containerd/CRI uses read-only `crictl` commands.
+- Kubernetes uses read-only `kubectl` JSON; Secret values are not returned.
+- Artifact and declaration sources explicitly report runtime-only checks as
+  unknown or not requested.
+
 ## Architecture notes
 
-- Uses Docker Engine API over unix socket or remote daemon endpoint.
-- Uses standard library HTTP client and typed subsets of Docker payloads.
-- Handles cgroup v1 and v2 memory accounting.
-- Maintains deterministic output ordering for maps to support diffing and automation.
-
-## Roadmap
-
-- Kubernetes targeting with ephemeral debug workflows.
-- containerd and CRI backend support.
-- Structured JSON schemas published under a versioned docs path.
-- Optional output profiles for human, compact, and CI-focused rendering.
+- Source collectors produce a normalized snapshot with observations, confidence,
+  coverage, and provenance.
+- Registered rules consume Docker compatibility data and normalized evidence.
+- Audit output feeds baselines, attack paths, remediation verification, AI,
+  SARIF, and MCP consumers.
+- The implementation is standard-library-only and maintains deterministic
+  ordering for machine consumers.
+- Generated schemas, rule pages, standards pages, and MCP resources derive from
+  the same registered Go types.
 
 ## License
 

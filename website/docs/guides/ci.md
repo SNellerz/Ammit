@@ -10,7 +10,7 @@ sidebar_label: CI and policy
 ## Fail on your agreed threshold
 
 ```sh
-ammit scan --all \
+ammit audit --all \
   --format json-compact \
   --fail-on HIGH \
   --no-pass
@@ -22,7 +22,7 @@ Operational failures use the documented `10`–`12` range or exit `1`.
 ## Publish SARIF
 
 ```sh
-ammit scan --all \
+ammit audit --all \
   --format sarif \
   --fail-on HIGH \
   --no-pass > ammit.sarif
@@ -47,7 +47,17 @@ IMAGE=ghcr.io/snellerz/ammit:<version>
 docker run --rm \
   --group-add "$(stat -c %g /var/run/docker.sock)" \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
-  "$IMAGE" scan --all --format json-compact --fail-on HIGH
+  "$IMAGE" audit --all --format json-compact --fail-on HIGH
 ```
 
 Pin the image and verify its release metadata during bootstrap.
+
+## Track change across runs
+
+```sh
+ammit audit api --save-baseline before.json --format json-compact
+ammit audit api --baseline before.json --format json-compact
+```
+
+Baseline diffs distinguish new, resolved, changed, and unchanged findings
+without treating suppression or unknown evidence as remediation.

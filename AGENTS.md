@@ -1,6 +1,7 @@
 # Agent guide
 
-Ammit is a zero-dependency Go CLI for inspecting and judging Docker container security.
+Ammit is a zero-dependency Go CLI for inspecting and judging container security
+across Docker, Podman, OCI, Compose, containerd/CRI, and Kubernetes.
 
 ## Install and invoke
 
@@ -35,10 +36,13 @@ Run non-interactively with an explicit output format. JSON goes to stdout; error
 - Standards/conformance: use stable rule IDs, `ammit standards --format json-compact`, and the synthetic `test/conformance/corpus.json`. Mapping does not imply certification.
 
 The MCP tools are `list`, `get-config`, `scan-container`, `scan-all`,
-`scan-host`, `audit`, `coverage`, `explain-rule`, `stats`, and `recommend`.
-They are read-only by construction: Docker calls are GET-only. `get-config` applies the normal
+`scan-host`, `audit`, `coverage`, `attack-paths`, `plan-remediation`,
+`verify-remediation`, `compare-audits`, `explain-rule`, `stats`, and
+`recommend`. They are read-only by construction. Docker/Podman API access uses
+GET-only requests. `get-config` applies the normal
 environment masking policy to every returned environment value. MCP resources
-include the Phase 6 schemas and per-rule documentation.
+include generated version-1 schemas, per-rule documentation, standards, and
+conformance metadata.
 
 JSON output is additive until 1.0. A finding's `severity` is its stable default impact and `status` indicates `fail`, `pass`, `info`, `suppressed`, `error`, or `unknown`. Canonical audits use `unknown` when required evidence is unavailable; absent evidence must not be interpreted as a pass.
 
@@ -54,4 +58,8 @@ Use the structured help's `data.exit_codes` as the source of truth. The most imp
 
 ## Development
 
-Run `gofmt -w .`, `go generate ./...`, and `go test -race ./...`. Generated schemas and check documentation are committed. Do not edit `schemas/v1`, `website/docs/checks`, or `website/docs/schemas.md` by hand. Keep the implementation stdlib-only; do not add release work unless requested separately.
+Run `gofmt -w .`, `go generate ./...`, and `go test -race ./...`. Also run
+`go run ./cmd/ammit conformance --strict` when changing rule or source behavior.
+Generated schemas, check pages, and the standards page are committed. Do not
+edit `schemas/v1`, `website/docs/checks`, `website/docs/schemas.md`, or
+`website/docs/standards.md` by hand. Keep the implementation stdlib-only.

@@ -6,7 +6,8 @@ description: Install Ammit with Go, a verified release installer, or a published
 
 # Install Ammit
 
-Choose the installation method that matches how you operate Docker.
+Choose the installation method that matches your environment. The binary also
+supports Podman, OCI, Compose, containerd/CRI, and Kubernetes audit sources.
 
 ## Latest Go release
 
@@ -55,3 +56,11 @@ ammit version --format json-compact
 ```
 
 Continue with the [first scan guide](guides/first-scan).
+
+Non-Docker sources require the matching local interface:
+
+- Podman API socket or `CONTAINER_HOST`
+- `docker compose` for normalized Compose configuration
+- `crictl` for containerd/CRI
+- `kubectl` for Kubernetes
+- No external runtime tool for OCI layouts or archives

@@ -1,7 +1,7 @@
 /** @type {import('@docusaurus/types').Config} */
 const config = {
   title: 'ammit',
-  tagline: 'Docker diagnostics and security, without the noise.',
+  tagline: 'Container security across runtimes, clusters, and artifacts.',
   favicon: 'img/branding/ammit-mark-favicon.svg',
 
   url: 'https://snellerz.github.io',
@@ -50,7 +50,7 @@ const config = {
         {
           name: 'description',
           content:
-            'ammit is a zero-dependency CLI for Docker diagnostics, container security checks, automation, and read-only MCP inspection.'
+            'ammit is a zero-dependency CLI for container security audits, coverage, attack paths, automation, baselines, and read-only MCP inspection.'
         },
         {
           name: 'keywords',

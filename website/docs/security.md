@@ -9,6 +9,9 @@ description: Understand Ammit's container checks, daemon checks, CVE integration
 Ammit combines runtime evidence with explicit security rules. The CLI and MCP
 server are inspection-only: no tool mutates container or Docker daemon state.
 
+Canonical audits also include coverage, confidence, unknowns, and bounded
+attack paths. Missing evidence is never silently interpreted as a pass.
+
 Use the [security-check catalogue](checks) to browse individual rules, stable
 IDs, remediation, and severity.
 
@@ -43,6 +46,25 @@ Swarm mode from `/info`.
 - `--trivy-offline` passes `--skip-db-update --offline-scan`, so the required
   vulnerability database must already exist in the cache.
 - Continues gracefully if Trivy is missing.
+
+Trivy is currently used by the Docker `scan`/`all` compatibility path and
+Docker `audit`. Other source adapters expose unsupported image-scanning
+capabilities explicitly.
+
+## Remediation and baselines
+
+Remediation planning and verification are read-only. A plan describes source
+specific configuration changes and verification steps but does not apply them.
+`verify-remediation` distinguishes remediated, still active, not verifiable,
+target changed, and error outcomes. Baselines use canonical fingerprints and
+are not treated as a suppression or acceptance mechanism.
+
+## Standards and conformance
+
+Standards mappings identify related controls and include review confidence;
+they do not claim certification. The public synthetic conformance corpus is
+run with `ammit conformance --strict` and validates source normalization,
+coverage, expected statuses, and attack-path counts without real secrets.
 
 The minimal image target is `ammit`; it does not contain Trivy. The
 `ammit-trivy` target includes an explicitly pinned Trivy CLI in `PATH` and uses

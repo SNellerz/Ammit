@@ -183,15 +183,15 @@ COMMANDS:
     help               Show this help
 
 FLAGS (may appear before or after the command):
-    -H, --host string          Docker host (default: $DOCKER_HOST or unix socket)
+    -H, --host string          Docker/Podman host (default: source-specific endpoint)
         --no-color             Disable coloured output
         --format string        Output format: text, json, json-compact, ai, sarif (default: text)
         --json                 Alias for --format json
         --policy path          Policy file (default: ./.ammit.json or XDG config)
         --fail-on severity     Fail with exit 20 at CRITICAL, HIGH, MEDIUM, LOW, or INFO
         --min-severity level   Hide findings below CRITICAL, HIGH, MEDIUM, LOW, or INFO
-        --no-pass              Omit passing checks from scan output
-        --all                  Scan every container (scan command only)
+        --no-pass              Omit passing checks from scan/audit output
+        --all                  Audit or scan all supported targets
         --cve                  In scan/all, also run CVE scan via trivy
         --trivy-scanners list  Trivy scanners: vuln,secret,misconfig (default: vuln)
         --trivy-timeout dur    Trivy scan timeout (default: 5m)
@@ -199,7 +199,17 @@ FLAGS (may appear before or after the command):
         --trivy-severity list  Limit Trivy results by severity
         --timeout dur          Docker API request timeout (default: 30s)
         --image-max-age dur    Maximum container image age in scan/all (default: 180d)
-        --source string        Audit source: docker, podman, oci, compose, containerd, or kubernetes (default: docker)
+        --source string        Audit source: docker, podman, oci, compose, containerd, or kubernetes
+        --selector string      Compose service or Kubernetes label selector
+        --cri-endpoint string  CRI runtime endpoint
+        --namespace string     Kubernetes namespace
+        --context string       Kubernetes context
+        --kubeconfig path      Kubernetes kubeconfig path
+        --baseline path        Compare a single audit with a baseline
+        --save-baseline path   Save a schema-versioned audit baseline
+        --finding ID           Finding ID for remediation operations
+        --conformance path     Public conformance corpus path
+        --strict               Fail if conformance cases fail
         --watch                Stream live stats (stats command only)
         --watch-interval dur   Refresh interval for --watch (default: 2s)
     -h, --help                 Show this help
@@ -218,7 +228,9 @@ EXAMPLES:
     ammit --json scan api
 
 ENVIRONMENT:
-    DOCKER_HOST                     Daemon address (unix:///path, tcp://host:port)
+    DOCKER_HOST                     Docker daemon address
+    CONTAINER_HOST                  Podman-compatible API address
+    CONTAINER_RUNTIME_ENDPOINT      Default CRI endpoint used by crictl
     NO_COLOR                        Disable coloured output
     AMMIT_INSECURE_DOCKER_HOST=1    Allow plain-HTTP tcp:// hosts
     AMMIT_MASK_ENV=strict           Mask every env value unless allow-listed
@@ -1121,7 +1133,7 @@ func helpData() any {
 			{"help", "ammit help", "Show command help"},
 		},
 		Flags: []helpFlag{
-			{"-H, --host", "Docker host", "$DOCKER_HOST"},
+			{"-H, --host", "Docker/Podman host", "$DOCKER_HOST / $CONTAINER_HOST"},
 			{"--no-color", "Disable coloured output", "false"},
 			{"--format", "text, json, json-compact, ai, or sarif", "text"},
 			{"--json", "Alias for --format json", "false"},
@@ -1129,7 +1141,7 @@ func helpData() any {
 			{"--fail-on", "Policy severity threshold", "none"},
 			{"--min-severity", "Hide lower-severity findings", "none"},
 			{"--no-pass", "Omit passing findings", "false"},
-			{"--all", "Scan every container", "false"},
+			{"--all", "Audit or scan all supported targets", "false"},
 			{"--cve", "Run Trivy image scanning", "false"},
 			{"--trivy-scanners", "vuln, secret, and/or misconfig", "vuln"},
 			{"--trivy-timeout", "Trivy execution timeout", "5m"},
@@ -1453,20 +1465,43 @@ func runPlanRemediation(ctx context.Context, stdout io.Writer, format outputForm
 }
 
 func auditTargetReport(ctx context.Context, target string, opt options, activePolicy *policy.Policy, failOn, minSeverity scan.Severity) (auditReport, error) {
-	cli, err := docker.New(opt.host, docker.WithTimeout(opt.timeout))
-	if err != nil {
-		return auditReport{}, &appError{Code: errDockerHost, Message: err.Error(), Cause: err}
+	args := []string{
+		"--format", "json-compact", "--source", opt.source, "--host", opt.host,
+		"--timeout", opt.timeout.String(), "--image-max-age", opt.imageMaxAge.String(),
+		"audit", target, "--no-pass=false",
 	}
-	if err := cli.Ping(ctx); err != nil {
-		return auditReport{}, &appError{Code: errDockerConnect, Message: err.Error(), Cause: err}
+	for flag, value := range map[string]string{
+		"--selector": opt.selector, "--cri-endpoint": opt.criEndpoint,
+		"--namespace": opt.namespace, "--context": opt.context, "--kubeconfig": opt.kubeconfig,
+		"--policy": opt.policyPath,
+	} {
+		if value != "" {
+			args = append(args, flag, value)
+		}
 	}
-	ins, err := resolveInspection(ctx, cli, target)
-	if err != nil {
+	if failOn != "" {
+		args = append(args, "--fail-on", string(failOn))
+	}
+	if minSeverity != "" {
+		args = append(args, "--min-severity", string(minSeverity))
+	}
+	_ = activePolicy
+	var buffer bytes.Buffer
+	err := runWithIO(ctx, args, strings.NewReader(""), &buffer, io.Discard)
+	if err != nil && errorCode(err) != errPolicyFailed {
 		return auditReport{}, err
 	}
-	return newSession(ctx, cli, ins, opt.imageMaxAge).collectAudit(scanRunOptions{
-		MinSeverity: minSeverity, IncludePass: true, Policy: activePolicy, FailOn: failOn,
-	}), nil
+	var envelope struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(buffer.Bytes(), &envelope); err != nil {
+		return auditReport{}, &appError{Code: errInternal, Message: "decode audit report", Cause: err}
+	}
+	var audit auditReport
+	if err := json.Unmarshal(envelope.Data, &audit); err != nil {
+		return auditReport{}, &appError{Code: errInternal, Message: "decode audit report data", Cause: err}
+	}
+	return audit, nil
 }
 
 func auditReportFromBaseline(value baseline.Baseline, current auditReport) auditReport {

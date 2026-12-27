@@ -33,10 +33,12 @@ Use `ammit all api` to collect the complete operator view in one command.
 ## 3. Run the security checks
 
 ```sh
-ammit scan api
+ammit audit api
 ```
 
-Every result has a stable ID such as `AMMIT-PRIV-001`. Use it for policy,
+`audit` is the canonical AI-ready command and reports coverage and unknown
+checks. Legacy `scan` remains available for compatibility. Every result has a
+stable ID such as `AMMIT-PRIV-001`. Use it for policy,
 triage, and links to generated rule documentation:
 
 ```sh
@@ -46,7 +48,7 @@ ammit explain AMMIT-PRIV-001
 ## 4. Add a policy gate
 
 ```sh
-ammit scan api --fail-on HIGH
+ammit audit api --fail-on HIGH
 ```
 
 A completed scan returns exit code `20` when an active finding meets the
@@ -57,6 +59,7 @@ adding suppressions.
 ## 5. Share structured evidence
 
 ```sh
-ammit scan api --format json-compact
-ammit scan api --format sarif --fail-on HIGH
+ammit audit api --format ai
+ammit audit api --format json-compact
+ammit audit api --format sarif --fail-on HIGH
 ```

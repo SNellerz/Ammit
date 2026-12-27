@@ -7,7 +7,8 @@ sidebar_label: Policy
 
 # Policy files
 
-Policy applies to `scan`, `scan --all`, `all`, and `host`. Ammit loads the
+Policy applies to `audit`, `attack-paths`, `plan-remediation`,
+`verify-remediation`, `scan`, `scan --all`, `all`, and `host`. Ammit loads the
 first policy found:
 
 1. `--policy <path>`

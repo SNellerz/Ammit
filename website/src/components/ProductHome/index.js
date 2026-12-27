@@ -12,30 +12,30 @@ const capabilities = [
   },
   {
     title: 'Judge security posture',
-    description: 'Run stable, explainable checks against containers and the Docker daemon.',
-    command: 'ammit scan --all'
+    description: 'Audit runtimes and artifacts with coverage, unknown states, and evidence-backed attack paths.',
+    command: 'ammit audit --all --format ai'
   },
   {
     title: 'Automate confidently',
     description: 'Consume versioned JSON, SARIF, deterministic exit codes, and stable rule identifiers.',
-    command: 'ammit scan api --format json-compact'
+    command: 'ammit audit api --format json-compact'
   },
   {
     title: 'Connect your agents',
-    description: 'Expose read-only Docker inspection through a local, schema-described MCP server.',
+    description: 'Expose audits, coverage, attack paths, and remediation verification through a read-only MCP server.',
     command: 'ammit mcp'
   }
 ];
 
 const trustSignals = [
   ['Zero Go dependencies', 'One static binary with a small operational footprint.'],
-  ['GET-only MCP', 'No container or daemon mutation tools are exposed.'],
+  ['Read-only by construction', 'No workload, daemon, cluster, or image mutation tools are exposed.'],
   ['Stable machine contract', 'Schema version 1, stable rule IDs, and deterministic exits.'],
   ['Release provenance', 'Checksums, SPDX SBOMs, keyless signatures, and SLSA attestations.']
 ];
 
 const faqs = [
-  ['Does Ammit change my containers?', 'No. Ammit and its MCP server inspect Docker through GET-only API requests. They do not start, stop, create, or remove containers.'],
+  ['Does Ammit change my containers?', 'No. Ammit and its MCP server use read-only API and command inspection paths. They do not start, stop, create, or remove workloads.'],
   ['Can Ammit run in CI?', 'Yes. Use JSON compact or SARIF output with deterministic exit codes and a --fail-on severity threshold. Exit 20 means the scan completed and policy was not met.'],
   ['Does Ammit require Trivy?', 'No. Built-in configuration and daemon checks work without Trivy. Enable --cve for optional package, secret, or misconfiguration scanning when Trivy is available.'],
   ['How do I reference a finding?', 'Use its stable AMMIT-<AREA>-<NNN> identifier. The ID is suitable for policy, automation, links, and generated rule documentation.']
@@ -60,7 +60,7 @@ export default function ProductHome() {
       </Head>
       <section className={styles.hero} aria-labelledby="hero-title">
         <div className={styles.heroCopy}>
-          <span className={styles.eyebrow}>Open-source Docker diagnostics</span>
+          <span className={styles.eyebrow}>Open-source container security</span>
           <h1 id="hero-title">
             Clear verdicts for <span>every container.</span>
           </h1>
@@ -91,10 +91,10 @@ export default function ProductHome() {
             <span aria-hidden="true" />
             <span aria-hidden="true" />
             <span aria-hidden="true" />
-            <strong>ammit scan api</strong>
+            <strong>ammit audit api</strong>
           </div>
           <div className={styles.terminalBody}>
-            <p><span className={styles.prompt}>$</span> ammit scan api</p>
+            <p><span className={styles.prompt}>$</span> ammit audit api</p>
             <p className={styles.muted}>container  api-prod</p>
             <p><b className={styles.critical}>CRITICAL</b> Privileged mode</p>
             <p><b className={styles.high}>HIGH</b> Sensitive host path mounted</p>
@@ -134,7 +134,7 @@ export default function ProductHome() {
         <ol className={styles.steps}>
           <li>
             <span>01</span>
-            <div><h3>Collect once</h3><p>Ammit samples Docker evidence without mutating container or daemon state.</p></div>
+            <div><h3>Collect once</h3><p>Ammit normalizes runtime, cluster, or artifact evidence without mutating source state.</p></div>
           </li>
           <li>
             <span>02</span>
@@ -146,7 +146,7 @@ export default function ProductHome() {
           </li>
           <li>
             <span>04</span>
-            <div><h3>Publish evidence</h3><p>Send typed JSON or SARIF to CI, ticketing, dashboards, and agents.</p></div>
+            <div><h3>Publish evidence</h3><p>Send typed JSON, compact AI output, or SARIF to CI, ticketing, dashboards, and agents.</p></div>
           </li>
         </ol>
       </section>
@@ -186,9 +186,9 @@ export default function ProductHome() {
 
       <section className={`${styles.section} ${styles.finalCta}`} aria-labelledby="final-title">
         <div>
-          <span className={styles.eyebrow}>Ready when your Docker daemon is</span>
+          <span className={styles.eyebrow}>Ready for runtimes, clusters, and artifacts</span>
           <h2 id="final-title">Give every container a clear verdict.</h2>
-          <p>Install the binary, point it at your Docker socket, and run the first scan.</p>
+          <p>Install the binary and audit Docker, Podman, OCI, Compose, containerd, or Kubernetes targets.</p>
         </div>
         <Link className="button button--primary button--lg" to="/quickstart">
           Install Ammit

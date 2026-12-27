@@ -14,6 +14,9 @@ ammit [flags] <command> [target] [flags]
 
 Flags may be placed before or after the command and target, so `ammit scan my-api --cve` and `ammit --cve scan my-api` are equivalent.
 
+`diff` is the only command that takes two positional paths. Most other commands
+accept zero or one target.
+
 ## Commands
 
 | Command | Purpose |
@@ -64,6 +67,7 @@ ammit attack-paths api --format json-compact
 ammit audit api --save-baseline baseline.json --format json-compact
 ammit verify-remediation api --baseline baseline.json --finding AMMIT-PRIV-001 --format json-compact
 ammit standards --format json-compact
+ammit conformance --strict
 
 # Discover or explain stable rule metadata
 ammit rules --format json
@@ -86,6 +90,19 @@ text and typed data in the same envelope, `json-compact` for automation, `ai`
 for a compact AI-oriented audit, and `sarif` for code-scanning integrations.
 Canonical audit findings may use `status: "unknown"` when a source cannot
 provide the evidence required by that rule.
+
+`ai` is accepted for `audit` and `attack-paths`. `sarif` is accepted for
+`audit`, `scan`, `host`, and `all`. `conformance` emits its validation report
+directly rather than wrapping it in the standard envelope.
+
+Source support:
+
+- Docker and Podman targets may use `--all`.
+- OCI audits require one layout or archive.
+- Compose audits all services unless `--selector` selects one.
+- containerd and Kubernetes support a target or `--all`.
+- `--source` accepts `docker`, `podman`, `oci`, `compose`, `containerd`, or
+  `kubernetes`.
 
 ```sh
 ammit version --format json-compact
