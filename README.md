@@ -101,7 +101,7 @@ curl -fsSL https://raw.githubusercontent.com/SNellerz/Ammit/main/install.sh | ba
 
 The installer always checks the downloaded binary against the release
 `SHA256SUMS`. To additionally verify the keyless Sigstore signature, install
-`cosign` and set `AMMIT_VERIFY_SIGNATURE=1`. Pre-built Linux, macOS, and Windows
+`cosign` v3 or later and pipe into `AMMIT_VERIFY_SIGNATURE=1 bash`. Pre-built Linux, macOS, and Windows
 bare binaries cover amd64 and arm64; versioned GHCR images are published as
 `ghcr.io/snellerz/ammit` and `ghcr.io/snellerz/ammit-trivy`.
 
@@ -176,7 +176,7 @@ FLAGS (may appear before or after the command):
         --trivy-timeout duration   Trivy scan timeout (default: 5m)
         --trivy-offline            Skip Trivy database updates and scan offline
         --trivy-severity list      Limit Trivy findings to severities
-        --timeout duration         Docker API request timeout (default: 30s)
+        --timeout duration         Runtime API and helper CLI timeout (default: 30s)
         --image-max-age duration   Maximum image age in scan/all (default: 180d)
         --source string            Audit source: docker, podman, oci, compose, containerd, or kubernetes
         --selector string          Select one Compose service or Kubernetes label selector
@@ -234,11 +234,13 @@ results. An expired suppression reactivates its finding and emits
 | `CONTAINER_HOST` | Podman API address used by `--source podman` |
 | `NO_COLOR` | Disable coloured output |
 | `AMMIT_INSECURE_DOCKER_HOST=1` | Allow plain-HTTP `tcp://` / `http://` hosts (blocked by default) |
+| `DOCKER_CERT_PATH` | Directory holding `ca.pem`, `cert.pem`, and `key.pem` for a TLS daemon |
+| `DOCKER_TLS_VERIFY` | Use TLS certificates from `~/.docker` when `DOCKER_CERT_PATH` is unset |
 | `AMMIT_MASK_ENV=strict` | Mask every environment value in `config` output unless allow-listed |
 | `AMMIT_ENV_MASK=A,B` | Always mask these environment keys |
 | `AMMIT_ENV_UNMASK=C,D` | Never mask these environment keys |
 
-By default, values whose key contains `SECRET`, `PASSWORD`, `TOKEN`, `KEY`, `CREDENTIAL`, `PASSWD`, `PWD`, `PRIVATE`, `AUTH`, `SESSION` or `COOKIE` are masked. Legacy `CDEBUG_*` spellings of the `AMMIT_*` variables are still honoured.
+By default, values whose key contains `SECRET`, `PASSWORD`, `TOKEN`, `KEY`, `CREDENTIAL`, `PASSWD`, `PWD`, `PRIVATE`, `AUTH`, `SESSION`, `COOKIE`, `DSN`, `DATABASE_URL` or `CONNECTION_STRING` are masked, as are credentials in URLs and secret-looking command arguments. This is a heuristic, so treat `config` output as sensitive. Legacy `CDEBUG_*` spellings of the `AMMIT_*` variables are still honoured.
 
 ## MCP server
 
@@ -258,7 +260,9 @@ The server exposes 14 read-only tools: `list`, `get-config`, `scan-container`,
 set.
 It also exposes generated version-1 schemas, standards metadata, and rule
 documentation as MCP resources. Tool inputs use closed JSON Schemas; tool results
-include JSON text plus a typed `structuredContent` payload.
+include JSON text plus a typed `structuredContent` payload. A kubeconfig or CRI
+endpoint is chosen when the server starts (`ammit mcp --kubeconfig <path>`,
+`--cri-endpoint <endpoint>`), never by a tool call.
 
 Canonical audit reports distinguish `observed`, `inferred`, `absent`, and
 unsupported evidence. A rule whose required inputs are unavailable is emitted

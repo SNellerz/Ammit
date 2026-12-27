@@ -91,22 +91,94 @@ func (c *PodmanCollector) Collect(ctx context.Context, target snapshot.TargetRef
 	if inspection.Image != "" {
 		image, imageErr = c.Client.ImageInspect(ctx, inspection.Image)
 	}
-	normalized := ConvertDocker(inspection, info, image, DockerConvertOptions{
+	normalized := ConvertPodman(inspection, info, image, DockerConvertOptions{
 		Target: target, APIVersion: c.Client.APIVersion(),
 		AmmitVersion: c.AmmitVersion, Ruleset: c.Ruleset,
 		InfoError: infoErr, ImageError: imageErr,
 	})
+	return normalized, nil
+}
+
+func ConvertPodman(inspection *docker.Inspection, info *docker.Info, image *docker.ImageInspection, options DockerConvertOptions) snapshot.Snapshot {
+	normalized := ConvertDocker(inspection, info, image, options)
 	normalized.Target.Kind = snapshot.SourcePodman
-	normalized.Target.URI = "podman://" + inspection.ID
+	if inspection != nil {
+		normalized.Target.URI = "podman://" + inspection.ID
+	}
 	normalized.Provenance.Source = snapshot.SourcePodman
 	normalized.Provenance.Collector = "podman-docker-compatible-api"
 	if normalized.Host != nil {
 		normalized.Host.Runtime = "podman"
 	}
-	if normalized.Workload != nil && normalized.Workload.Runtime == "" {
-		normalized.Workload.Runtime = "crun"
+	normalizePodmanObservations(&normalized, inspection)
+	return normalized
+}
+
+func normalizePodmanObservations(normalized *snapshot.Snapshot, inspection *docker.Inspection) {
+	if inspection == nil || normalized == nil {
+		return
 	}
-	return normalized, nil
+	normalizePodmanPathObservation(normalized, "workload.masked_paths", inspection.HostConfig.MaskedPaths, inspection.MaskedPaths)
+	normalizePodmanPathObservation(normalized, "workload.readonly_paths", inspection.HostConfig.ReadonlyPaths, inspection.ReadonlyPaths)
+
+	if len(inspection.HostConfig.CapDrop) > 0 && !hasDropAll(inspection.HostConfig.CapDrop) {
+		replacePodmanObservation(normalized, podmanUnsupportedObservation(
+			"workload.capabilities",
+			"Podman reports individual capability drops, but the compatible API does not expose the effective capability set",
+		))
+	}
+	if normalized.Workload != nil && normalized.Workload.Runtime == "" {
+		replacePodmanObservation(normalized, podmanUnsupportedObservation(
+			"workload.runtime",
+			"the Podman container response does not report an OCI runtime",
+		))
+	}
+}
+
+func normalizePodmanPathObservation(normalized *snapshot.Snapshot, field string, hostConfigPaths, topLevelPaths []string) {
+	paths := hostConfigPaths
+	if paths == nil {
+		paths = topLevelPaths
+	}
+	if paths == nil {
+		replacePodmanObservation(normalized, podmanUnsupportedObservation(
+			field, "the Podman container response does not include this path list",
+		))
+		return
+	}
+	replacePodmanObservation(normalized, snapshot.Observation{
+		Field: field, State: snapshot.ObservationObserved, Value: len(paths),
+		Source: "podman container inspect", Confidence: snapshot.ConfidenceDefinitive,
+	})
+}
+
+func replacePodmanObservation(normalized *snapshot.Snapshot, replacement snapshot.Observation) {
+	for i := range normalized.Observations {
+		if normalized.Observations[i].Field == replacement.Field {
+			normalized.Observations[i] = replacement
+			normalized.Coverage = snapshot.BuildCoverage(normalized.Observations)
+			return
+		}
+	}
+	normalized.Observations = append(normalized.Observations, replacement)
+	normalized.Coverage = snapshot.BuildCoverage(normalized.Observations)
+}
+
+func podmanUnsupportedObservation(field, detail string) snapshot.Observation {
+	return snapshot.Observation{
+		Field: field, State: snapshot.ObservationUnsupported,
+		Confidence: snapshot.ConfidenceHigh, Source: "podman container inspect", Detail: detail,
+	}
+}
+
+func hasDropAll(capabilities []string) bool {
+	for _, capability := range capabilities {
+		name := strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(capability)), "CAP_")
+		if name == "ALL" {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *PodmanCollector) List(ctx context.Context) ([]snapshot.TargetRef, error) {

@@ -40,6 +40,37 @@ func TestCompareDoesNotTreatUnknownOrSuppressionAsNew(t *testing.T) {
 	}
 }
 
+func TestCompareMatchesFindingsByIdentity(t *testing.T) {
+	audit := func(rows ...report.FindingRow) Baseline {
+		return Capture(report.AuditReport{Name: "api", Findings: rows}, time.Now())
+	}
+	capability := func(name string) report.FindingRow {
+		return report.FindingRow{ID: "AMMIT-CAP-002", Severity: "HIGH", Status: scan.StatusFail,
+			Evidence: map[string]any{"capability": name}}
+	}
+	privileged := func(status scan.Status) report.FindingRow {
+		return report.FindingRow{ID: "AMMIT-PRIV-001", Severity: "CRITICAL", Status: status}
+	}
+
+	diff := Compare(audit(capability("SYS_ADMIN")), audit(capability("SYS_ADMIN"), capability("BPF")))
+	if len(diff.New) != 1 || len(diff.Unchanged) != 1 || len(diff.Changed) != 0 {
+		t.Fatalf("added capability: %+v", diff)
+	}
+	diff = Compare(audit(privileged(scan.StatusFail)), audit(privileged(scan.StatusPass)))
+	if len(diff.Resolved) != 1 || len(diff.Changed) != 0 {
+		t.Fatalf("fail to pass: %+v", diff)
+	}
+	diff = Compare(audit(capability("BPF")), audit(report.FindingRow{ID: "AMMIT-CAP-002", Status: scan.StatusUnknown}))
+	if len(diff.Changed) != 1 || len(diff.Resolved) != 0 {
+		t.Fatalf("unevaluated rule reported as resolved: %+v", diff)
+	}
+	cve := report.FindingRow{ID: "AMMIT-CVE-001", Severity: "HIGH", Status: scan.StatusFail}
+	diff = Compare(audit(cve), audit())
+	if len(diff.Changed) != 1 || len(diff.Resolved) != 0 {
+		t.Fatalf("CVE reported as resolved without a CVE scan: %+v", diff)
+	}
+}
+
 func TestCompareDetectsChangedAndResolved(t *testing.T) {
 	before := Baseline{Findings: []FindingFingerprint{
 		{ID: "A", Fingerprint: "a", Status: scan.StatusFail},

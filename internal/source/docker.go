@@ -210,12 +210,36 @@ func dockerWorkload(inspection *docker.Inspection) *snapshot.Workload {
 		CapabilitiesAdd:  append([]string(nil), inspection.HostConfig.CapAdd...),
 		CapabilitiesDrop: append([]string(nil), inspection.HostConfig.CapDrop...),
 		SecurityOptions:  append([]string(nil), inspection.HostConfig.SecurityOpt...),
-		Namespaces:       namespaces, Mounts: mounts, Devices: devices, Ports: ports, Environment: environment,
+		AppArmorProfile:  inspection.AppArmorProfile, Namespaces: namespaces, Mounts: mounts,
+		MaskedPaths:   dockerPathList(inspection.HostConfig.MaskedPaths, inspection.MaskedPaths),
+		ReadonlyPaths: dockerPathList(inspection.HostConfig.ReadonlyPaths, inspection.ReadonlyPaths),
+		Devices:       devices, Ports: ports, ExtraHosts: append([]string(nil), inspection.HostConfig.ExtraHosts...),
+		PublishAllPorts: inspection.HostConfig.PublishAllPorts, LogDriver: inspection.HostConfig.LogConfig.Type,
+		Sysctls: cloneStringMap(inspection.HostConfig.Sysctls), OOMKillDisable: inspection.HostConfig.OomKillDisable,
+		Environment: environment,
 		Resources: snapshot.ResourceLimits{
 			MemoryBytes: inspection.HostConfig.Memory, NanoCPUs: inspection.HostConfig.NanoCpus,
 			PIDs: inspection.HostConfig.PidsLimit,
 		},
 	}
+}
+
+func dockerPathList(hostConfig, topLevel []string) []string {
+	if hostConfig != nil {
+		return append([]string(nil), hostConfig...)
+	}
+	return append([]string(nil), topLevel...)
+}
+
+func cloneStringMap(values map[string]string) map[string]string {
+	if values == nil {
+		return nil
+	}
+	out := make(map[string]string, len(values))
+	for key, value := range values {
+		out[key] = value
+	}
+	return out
 }
 
 func dockerWorkloadObservations(inspection *docker.Inspection) []snapshot.Observation {
@@ -242,6 +266,9 @@ func dockerWorkloadObservations(inspection *docker.Inspection) []snapshot.Observ
 			"memory": inspection.HostConfig.Memory, "nano_cpus": inspection.HostConfig.NanoCpus,
 			"pids": inspection.HostConfig.PidsLimit,
 		}, source),
+		observed("workload.resources.pids", inspection.HostConfig.PidsLimit, source),
+		observed("workload.resources.memory", inspection.HostConfig.Memory, source),
+		observed("workload.resources.oom_kill", inspection.HostConfig.OomKillDisable, source),
 		observed("workload.environment", len(inspection.Config.Env), source),
 		observed("workload.masked_paths", len(inspection.MaskedPaths), source),
 		observed("workload.readonly_paths", len(inspection.ReadonlyPaths), source),

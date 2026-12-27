@@ -57,8 +57,9 @@ ammit diff before.json after.json --format json-compact
 ammit conformance --strict
 ```
 
-SARIF 2.1.0 contains registered rule metadata, results, logical container
-locations, and stable `partialFingerprints` suitable for code-scanning upload.
+SARIF 2.1.0 contains a single run with registered rule metadata, results,
+physical and logical locations, and stable `partialFingerprints` suitable for
+code-scanning upload. Passing, suppressed, and unknown findings are omitted.
 It is supported for `audit`, `scan`, `host`, and `all`, not for baseline,
 standards, conformance, or remediation commands.
 

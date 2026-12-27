@@ -1,0 +1,19 @@
+{
+  "containers": [
+    {
+      "id": "c0b2000000000000000000000000000000000000000000000000000000000000",
+      "metadata": {
+        "attempt": 0,
+        "name": "hostns"
+      },
+      "image": {
+        "image": "synthetic/hostns@sha256:964ac9fcd74c58df2684d70444da3f8c696afefa9aa083cf05e1a82a94326c6e"
+      },
+      "imageRef": "synthetic/hostns@sha256:964ac9fcd74c58df2684d70444da3f8c696afefa9aa083cf05e1a82a94326c6e",
+      "state": "CONTAINER_RUNNING",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "labels": {},
+      "podSandboxId": "5b00000000000000000000000000000000000000000000000000000000000000"
+    }
+  ]
+}

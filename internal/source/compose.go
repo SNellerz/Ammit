@@ -21,6 +21,7 @@ type ComposeCollector struct {
 	AmmitVersion string
 	Ruleset      string
 	Command      string
+	Timeout      time.Duration
 }
 
 type composeModel struct {
@@ -49,12 +50,14 @@ type composeService struct {
 	Restart         string             `json:"restart"`
 	Deploy          composeDeploy      `json:"deploy"`
 	Expose          []any              `json:"expose"`
-	ExtraHosts      map[string]any     `json:"extra_hosts"`
+	ExtraHosts      json.RawMessage    `json:"extra_hosts"`
 	Logging         composeLogging     `json:"logging"`
 	Runtime         string             `json:"runtime"`
 	PublishAllPorts bool               `json:"publish_all_ports"`
 	Sysctls         any                `json:"sysctls"`
 	VolumesFrom     []string           `json:"volumes_from"`
+	MemoryLimit     string             `json:"mem_limit"`
+	PIDsLimit       *int64             `json:"pids_limit"`
 }
 
 type composeVolume struct {
@@ -154,19 +157,12 @@ func (c *ComposeCollector) config(ctx context.Context, path string) (composeMode
 		command = "docker"
 	}
 	args := []string{"compose", "-f", path, "config", "--format", "json"}
-	if command == "podman" {
-		args = []string{"compose", "-f", path, "config", "--format", "json"}
-	}
 	lookup, err := exec.LookPath(command)
 	if err != nil {
 		return composeModel{}, fmt.Errorf("%s Compose CLI is unavailable: %w", command, err)
 	}
-	cmd := exec.CommandContext(ctx, lookup, args...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	output, err := cmd.Output()
+	output, detail, err := runCommand(ctx, c.Timeout, lookup, args...)
 	if err != nil {
-		detail := strings.TrimSpace(stderr.String())
 		if detail != "" {
 			return composeModel{}, fmt.Errorf("render Compose config: %s", detail)
 		}
@@ -192,6 +188,7 @@ func (c *ComposeCollector) snapshot(target snapshot.TargetRef, project string, s
 	mounts := normalizeComposeVolumes(service.Volumes)
 	ports := normalizeComposePorts(service.Ports)
 	devices := normalizeComposeDevices(service.Devices)
+	extraHosts := normalizeComposeExtraHosts(service.ExtraHosts)
 	namespaces := map[string]string{}
 	if service.NetworkMode != "" {
 		namespaces["network"] = service.NetworkMode
@@ -209,18 +206,26 @@ func (c *ComposeCollector) snapshot(target snapshot.TargetRef, project string, s
 		namespaces["user"] = service.UserNSMode
 	}
 	pids := service.Deploy.Resources.Limits.PIDsLimit
+	if service.PIDsLimit != nil {
+		pids = *service.PIDsLimit
+	}
 	var pidLimit *int64
 	if pids > 0 {
 		pidLimit = &pids
+	}
+	memoryLimit := service.Deploy.Resources.Limits.Memory
+	if service.MemoryLimit != "" {
+		memoryLimit = service.MemoryLimit
 	}
 	workload := &snapshot.Workload{
 		Identity: project + "/" + target.Name, ImageRef: service.Image, Runtime: service.Runtime,
 		State: "declared", User: service.User, Privileged: service.Privileged,
 		ReadonlyRootFS: service.ReadOnly, CapabilitiesAdd: append([]string(nil), service.CapAdd...),
 		CapabilitiesDrop: append([]string(nil), service.CapDrop...), SecurityOptions: append([]string(nil), service.SecurityOpt...),
-		Namespaces: namespaces, Mounts: mounts, Devices: devices, Ports: ports, Environment: env,
+		Namespaces: namespaces, Mounts: mounts, Devices: devices, Ports: ports,
+		ExtraHosts: extraHosts, Environment: env,
 		Resources: snapshot.ResourceLimits{
-			MemoryBytes: parseComposeBytes(service.Deploy.Resources.Limits.Memory),
+			MemoryBytes: parseComposeBytes(memoryLimit),
 			NanoCPUs:    parseComposeNanoCPUs(service.Deploy.Resources.Limits.NanoCPUs),
 			PIDs:        pidLimit,
 		},
@@ -228,7 +233,7 @@ func (c *ComposeCollector) snapshot(target snapshot.TargetRef, project string, s
 	observations := []snapshot.Observation{
 		composeObserved("workload.identity", workload.Identity),
 		composeObserved("workload.image_ref", service.Image),
-		composeObserved("workload.user", service.User),
+		composeUserObservation(service.User),
 		composeObserved("workload.environment", len(env)),
 		composeObserved("workload.privileged", service.Privileged),
 		composeObserved("workload.readonly_rootfs", service.ReadOnly),
@@ -239,13 +244,16 @@ func (c *ComposeCollector) snapshot(target snapshot.TargetRef, project string, s
 		composeObserved("workload.devices", len(devices)),
 		composeObserved("workload.ports", len(ports)),
 		composeObserved("workload.resources", workload.Resources),
+		composePIDsObservation(pidLimit),
+		composeMemoryObservation(memoryLimit),
+		composeUnavailable("workload.resources.oom_kill", "Compose config does not expose runtime OOM policy"),
 		composeObserved("workload.publish_all_ports", service.PublishAllPorts),
-		composeObserved("workload.extra_hosts", len(service.ExtraHosts)),
+		composeObserved("workload.extra_hosts", len(extraHosts)),
 		composeObserved("workload.log_driver", service.Logging.Driver),
 		composeObserved("workload.sysctls", service.Sysctls != nil),
 		composeObserved("workload.apparmor_profile", appArmorProfile(service.SecurityOpt)),
-		composeObserved("workload.masked_paths", 0),
-		composeObserved("workload.readonly_paths", 0),
+		composeUnavailable("workload.masked_paths", "Compose config does not expose runtime masked paths"),
+		composeUnavailable("workload.readonly_paths", "Compose config does not expose runtime read-only paths"),
 		composeObserved("workload.runtime", service.Runtime),
 		composeInferred("workload.state"),
 		composeUnsupported("image.id"),
@@ -365,18 +373,61 @@ func normalizeComposePorts(values []composePort) []snapshot.Port {
 func normalizeComposeDevices(values []any) []snapshot.Device {
 	out := make([]snapshot.Device, 0, len(values))
 	for _, raw := range values {
-		value := fmt.Sprint(raw)
-		parts := strings.Split(value, ":")
-		device := snapshot.Device{HostPath: parts[0]}
-		if len(parts) > 1 {
-			device.ContainerPath = parts[1]
+		device := snapshot.Device{}
+		switch value := raw.(type) {
+		case string:
+			parts := strings.Split(value, ":")
+			device.HostPath = parts[0]
+			if len(parts) > 1 {
+				device.ContainerPath = parts[1]
+			}
+			if len(parts) > 2 {
+				device.Permissions = parts[2]
+			}
+		case map[string]any:
+			device.HostPath = composeAnyString(value["source"])
+			device.ContainerPath = composeAnyString(value["target"])
+			device.Permissions = composeAnyString(value["permissions"])
+		default:
+			continue
 		}
-		if len(parts) > 2 {
-			device.Permissions = parts[2]
+		if device.HostPath == "" {
+			continue
 		}
 		out = append(out, device)
 	}
 	return out
+}
+
+func normalizeComposeExtraHosts(raw json.RawMessage) []string {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	var list []string
+	if err := json.Unmarshal(raw, &list); err == nil {
+		return append([]string(nil), list...)
+	}
+	var values map[string]any
+	if err := json.Unmarshal(raw, &values); err == nil {
+		out := make([]string, 0, len(values))
+		for name, address := range values {
+			out = append(out, name+"="+composeAnyString(address))
+		}
+		sort.Strings(out)
+		return out
+	}
+	return nil
+}
+
+func composeAnyString(value any) string {
+	switch typed := value.(type) {
+	case string:
+		return typed
+	case nil:
+		return ""
+	default:
+		return fmt.Sprint(typed)
+	}
 }
 
 func parseComposeBytes(value string) int64 {
@@ -440,7 +491,36 @@ func composeInferred(field string) snapshot.Observation {
 
 func composeUnsupported(field string) snapshot.Observation {
 	return snapshot.Observation{
-		Field: field, State: snapshot.ObservationNotRequested, Confidence: snapshot.ConfidenceLow,
+		Field: field, State: snapshot.ObservationNotRequested, Confidence: snapshot.ConfidenceMedium,
 		Source: "docker compose config --format json", Detail: "live runtime or image inspection was not requested",
 	}
+}
+
+func composeUnavailable(field, detail string) snapshot.Observation {
+	return snapshot.Observation{
+		Field: field, State: snapshot.ObservationUnsupported,
+		Source: "docker compose config --format json", Confidence: snapshot.ConfidenceMedium,
+		Detail: detail,
+	}
+}
+
+func composeUserObservation(user string) snapshot.Observation {
+	if strings.TrimSpace(user) == "" {
+		return composeUnavailable("workload.user", "effective user is inherited from the uninspected image")
+	}
+	return composeObserved("workload.user", user)
+}
+
+func composePIDsObservation(limit *int64) snapshot.Observation {
+	if limit == nil {
+		return composeUnavailable("workload.resources.pids", "Compose config does not declare a PID limit")
+	}
+	return composeObserved("workload.resources.pids", *limit)
+}
+
+func composeMemoryObservation(value string) snapshot.Observation {
+	if strings.TrimSpace(value) == "" {
+		return composeUnavailable("workload.resources.memory", "Compose config does not declare a memory limit")
+	}
+	return composeObserved("workload.resources.memory", parseComposeBytes(value))
 }

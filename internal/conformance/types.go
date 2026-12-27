@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/SNellerz/Ammit/internal/report"
 	"github.com/SNellerz/Ammit/internal/scan"
@@ -23,22 +24,37 @@ type Corpus struct {
 }
 
 type Case struct {
-	ID          string              `json:"id"`
-	Description string              `json:"description"`
-	Source      snapshot.SourceKind `json:"source"`
-	Snapshot    snapshot.Snapshot   `json:"snapshot"`
-	Expected    Expected            `json:"expected"`
+	ID                  string              `json:"id"`
+	Description         string              `json:"description"`
+	Source              snapshot.SourceKind `json:"source"`
+	SecurityIntent      string              `json:"security_intent,omitempty"`
+	SourceConfiguration SourceConfiguration `json:"source_configuration,omitempty"`
+	Snapshot            *snapshot.Snapshot  `json:"snapshot,omitempty"`
+	Expected            Expected            `json:"expected"`
+	MustNotHappen       []string            `json:"must_not_happen,omitempty"`
+	References          []string            `json:"references,omitempty"`
+}
+
+type SourceConfiguration struct {
+	Fixtures      []string   `json:"fixtures,omitempty"`
+	Target        string     `json:"target,omitempty"`
+	TargetService string     `json:"target_service,omitempty"`
+	CollectedAt   *time.Time `json:"collected_at,omitempty"`
 }
 
 type Expected struct {
-	Findings    []ExpectedFinding      `json:"findings"`
-	Coverage    snapshot.CoverageState `json:"coverage"`
-	AttackPaths int                    `json:"attack_paths,omitempty"`
+	Findings       []ExpectedFinding      `json:"findings"`
+	Coverage       snapshot.CoverageState `json:"coverage"`
+	AttackPaths    int                    `json:"attack_paths,omitempty"`
+	Confidence     snapshot.Confidence    `json:"confidence,omitempty"`
+	Absent         []string               `json:"absent,omitempty"`
+	OutputExcludes []string               `json:"output_excludes,omitempty"`
 }
 
 type ExpectedFinding struct {
 	ID     string      `json:"id"`
 	Status scan.Status `json:"status" jsonschema:"enum=fail|pass|unknown|info|error|suppressed"`
+	Reason string      `json:"reason,omitempty"`
 }
 
 type Result struct {
@@ -80,14 +96,28 @@ func Load(path string) (Corpus, error) {
 
 func ValidateAudit(test Case, audit report.AuditReport) Result {
 	result := Result{CaseID: test.ID, Passed: true}
-	actual := map[string]scan.Status{}
+	actual := make(map[string][]scan.Status)
 	for _, finding := range audit.Findings {
-		actual[finding.ID] = finding.Status
+		actual[finding.ID] = append(actual[finding.ID], finding.Status)
 	}
 	for _, expected := range test.Expected.Findings {
-		if actual[expected.ID] != expected.Status {
+		statuses := actual[expected.ID]
+		found := false
+		for _, status := range statuses {
+			if status == expected.Status {
+				found = true
+				break
+			}
+		}
+		if !found {
 			result.Errors = append(result.Errors, fmt.Sprintf(
-				"%s status = %q, want %q", expected.ID, actual[expected.ID], expected.Status))
+				"%s statuses = %q, missing %q", expected.ID, statuses, expected.Status))
+		}
+	}
+	for _, absent := range test.Expected.Absent {
+		if len(actual[absent]) > 0 {
+			result.Errors = append(result.Errors, fmt.Sprintf(
+				"%s is present with statuses %q, want absent", absent, actual[absent]))
 		}
 	}
 	if audit.Coverage.Overall != test.Expected.Coverage {
@@ -97,6 +127,21 @@ func ValidateAudit(test Case, audit report.AuditReport) Result {
 	if len(audit.AttackPaths) != test.Expected.AttackPaths {
 		result.Errors = append(result.Errors, fmt.Sprintf(
 			"attack paths = %d, want %d", len(audit.AttackPaths), test.Expected.AttackPaths))
+	}
+	if test.Expected.Confidence != "" && audit.Coverage.Confidence != test.Expected.Confidence {
+		result.Errors = append(result.Errors, fmt.Sprintf(
+			"confidence = %q, want %q", audit.Coverage.Confidence, test.Expected.Confidence))
+	}
+	encoded, err := json.Marshal(audit)
+	if err != nil {
+		result.Errors = append(result.Errors, "encode audit for output assertions: "+err.Error())
+	} else {
+		for _, forbidden := range test.Expected.OutputExcludes {
+			if strings.Contains(string(encoded), forbidden) {
+				result.Errors = append(result.Errors, fmt.Sprintf(
+					"audit output contains %q", forbidden))
+			}
+		}
 	}
 	result.Passed = len(result.Errors) == 0
 	return result
@@ -135,7 +180,12 @@ func SnapshotFiles(root string, corpus Corpus) ([]string, error) {
 		if strings.TrimSpace(item.ID) == "" {
 			return nil, errors.New("conformance case ID is empty")
 		}
-		files = append(files, filepath.Join(root, "test", "conformance", string(item.Source), item.ID+".json"))
+		if item.Snapshot != nil {
+			files = append(files, filepath.Join(root, "test", "conformance", string(item.Source), item.ID+".json"))
+		}
+		for _, fixture := range item.SourceConfiguration.Fixtures {
+			files = append(files, filepath.Join(root, "test", "conformance", fixture))
+		}
 	}
 	return files, nil
 }

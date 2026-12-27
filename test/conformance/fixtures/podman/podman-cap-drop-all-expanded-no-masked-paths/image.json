@@ -1,0 +1,16 @@
+{
+  "Id": "sha256:d43445c2c1a7ee97dd6862fcedbf2e44281d8bd5dc31d6a987fe298bb7d0ffab",
+  "RepoTags": [
+    "localhost/synthetic/rootless:1.0"
+  ],
+  "RepoDigests": [
+    "localhost/synthetic/rootless@sha256:60999310ce8990447a81e3c1a2c8bb90a230029563e7471b91d6edded431136d"
+  ],
+  "Created": "2026-01-01T00:00:00Z",
+  "Architecture": "amd64",
+  "Os": "linux",
+  "Config": {
+    "User": "10001",
+    "Env": []
+  }
+}

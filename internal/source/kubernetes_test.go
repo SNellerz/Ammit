@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SNellerz/Ammit/internal/snapshot"
 )
@@ -40,6 +41,26 @@ func TestKubernetesCollectorNormalizesPodContainer(t *testing.T) {
 	}
 }
 
+func TestKubernetesCollectorRejectsOptionLikeNames(t *testing.T) {
+	collector := &KubernetesCollector{Command: writeKubectlStub(t), Namespace: "prod"}
+	for _, target := range []string{"--server=https://attacker.example", "--kubeconfig=/tmp/x", "-oyaml"} {
+		if _, err := collector.Resolve(t.Context(), target, ResolveOptions{}); err == nil || !strings.Contains(err.Error(), "invalid Kubernetes pod name") {
+			t.Errorf("Resolve(%q) err = %v", target, err)
+		}
+	}
+}
+
+func TestKubernetesCollectorResolvesAuditTargetURI(t *testing.T) {
+	collector := &KubernetesCollector{Command: writeKubectlStub(t)}
+	targets, err := collector.Resolve(t.Context(), "kubernetes://prod/api-abc/sidecar", ResolveOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(targets) != 1 || targets[0].Name != "prod/api-abc/sidecar" {
+		t.Fatalf("targets = %+v", targets)
+	}
+}
+
 func TestKubernetesCollectorSortsAllContainers(t *testing.T) {
 	collector := &KubernetesCollector{Command: writeKubectlStub(t)}
 	targets, err := collector.Resolve(t.Context(), "*", ResolveOptions{})
@@ -60,6 +81,61 @@ func TestKubernetesCollectorRejectsUnknownContainer(t *testing.T) {
 	_, err := collector.Collect(t.Context(), target)
 	if err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Fatalf("unknown container accepted: %v", err)
+	}
+}
+
+func TestKubernetesSnapshotInheritsSecurityContextAndNormalizesMountAndPort(t *testing.T) {
+	var pod kubePod
+	if err := json.Unmarshal([]byte(`{
+			"metadata":{"uid":"pod-uid","name":"app","namespace":"test"},
+			"spec":{
+				"securityContext":{"runAsUser":10001,"seccompProfile":{"type":"RuntimeDefault"}},
+				"containers":[{
+					"name":"app","image":"example/app:1",
+					"securityContext":{"allowPrivilegeEscalation":false},
+					"ports":[{"containerPort":9000,"hostPort":9000}],
+					"volumeMounts":[{"name":"plugins","mountPath":"/plugins","mountPropagation":"Bidirectional"}]
+				}],
+				"volumes":[{"name":"plugins","hostPath":{"path":"/srv/plugins"}}]
+			},
+			"status":{"phase":"Running","initContainerStatuses":[{"name":"init","imageID":"sha256:init"}]}
+		}`), &pod); err != nil {
+		t.Fatal(err)
+	}
+	container := pod.Spec.Containers[0]
+	snap := (&KubernetesCollector{}).snapshot(snapshot.TargetRef{}, pod, container, kubeContainerState{}, time.Now())
+	if snap.Workload.User != "10001" {
+		t.Fatalf("pod-level user not inherited: %+v", snap.Workload)
+	}
+	options := strings.Join(snap.Workload.SecurityOptions, ",")
+	if !strings.Contains(options, "seccomp=runtimedefault") || !strings.Contains(options, "no-new-privileges:true") {
+		t.Fatalf("security context not normalized: %q", options)
+	}
+	if len(snap.Workload.Mounts) != 1 || snap.Workload.Mounts[0].Propagation != "rshared" {
+		t.Fatalf("mount propagation not normalized: %+v", snap.Workload.Mounts)
+	}
+	if len(snap.Workload.Ports) != 1 || snap.Workload.Ports[0].Host != "9000" {
+		t.Fatalf("host port not normalized: %+v", snap.Workload.Ports)
+	}
+	if snap.Image.ID != "" || len(snap.Image.RepoDigests) != 0 {
+		t.Fatalf("missing status produced image identity: %+v", snap.Image)
+	}
+	for _, observation := range snap.Observations {
+		if observation.Field == "image.id" && observation.State != snapshot.ObservationUnsupported {
+			t.Fatalf("missing image ID was marked available: %+v", observation)
+		}
+	}
+}
+
+func TestKubernetesContainerStateIncludesInitAndEphemeral(t *testing.T) {
+	var pod kubePod
+	pod.Status.InitContainerStatuses = []kubeContainerState{{Name: "init", ImageID: "sha256:init"}}
+	pod.Status.EphemeralContainerStatuses = []kubeContainerState{{Name: "debug", ImageID: "sha256:debug"}}
+	if got := containerState(pod, "init").ImageID; got != "sha256:init" {
+		t.Fatalf("init status = %q", got)
+	}
+	if got := containerState(pod, "debug").ImageID; got != "sha256:debug" {
+		t.Fatalf("ephemeral status = %q", got)
 	}
 }
 
@@ -95,7 +171,7 @@ func writeKubectlStub(t *testing.T) string {
 case "$*" in
   *"get pods -l app=api"*) echo '` + list + `' ;;
   *"get pods "*) echo '` + list + `' ;;
-  *"get pod api-abc"*) echo '` + pod + `' ;;
+  *"get pod -o json -- api-abc" | *"get pod -l app=api -o json -- api-abc") echo '` + pod + `' ;;
   *) echo "unexpected kubectl args: $*" >&2; exit 2 ;;
 esac
 `

@@ -14,15 +14,16 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
-	"github.com/SNellerz/Ammit/internal/attackpath"
 	"github.com/SNellerz/Ammit/internal/baseline"
 	"github.com/SNellerz/Ammit/internal/docker"
 	"github.com/SNellerz/Ammit/internal/output"
@@ -197,14 +198,14 @@ FLAGS (may appear before or after the command):
         --trivy-timeout dur    Trivy scan timeout (default: 5m)
         --trivy-offline        Skip database updates and use Trivy offline scanning
         --trivy-severity list  Limit Trivy results by severity
-        --timeout dur          Docker API request timeout (default: 30s)
+        --timeout dur          Runtime API and helper CLI timeout (default: 30s)
         --image-max-age dur    Maximum container image age in scan/all (default: 180d)
         --source string        Audit source: docker, podman, oci, compose, containerd, or kubernetes
         --selector string      Compose service or Kubernetes label selector
-        --cri-endpoint string  CRI runtime endpoint
+        --cri-endpoint string  CRI runtime endpoint (for mcp: used by all audits)
         --namespace string     Kubernetes namespace
         --context string       Kubernetes context
-        --kubeconfig path      Kubernetes kubeconfig path
+        --kubeconfig path      Kubernetes kubeconfig path (for mcp: used by all audits)
         --baseline path        Compare a single audit with a baseline
         --save-baseline path   Save a schema-versioned audit baseline
         --finding ID           Finding ID for remediation operations
@@ -233,6 +234,8 @@ ENVIRONMENT:
     CONTAINER_RUNTIME_ENDPOINT      Default CRI endpoint used by crictl
     NO_COLOR                        Disable coloured output
     AMMIT_INSECURE_DOCKER_HOST=1    Allow plain-HTTP tcp:// hosts
+    DOCKER_CERT_PATH                Directory with ca.pem, cert.pem, key.pem for TLS
+    DOCKER_TLS_VERIFY               Use TLS certificates from ~/.docker by default
     AMMIT_MASK_ENV=strict           Mask every env value unless allow-listed
     AMMIT_ENV_MASK=A,B              Always mask these env keys
     AMMIT_ENV_UNMASK=C,D            Never mask these env keys
@@ -449,6 +452,16 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 	if len(positionals) > 2 && positionals[0] != "diff" {
 		return &appError{Code: errInvalidFlags, Message: fmt.Sprintf("unexpected extra arguments: %s", strings.Join(positionals[2:], " "))}
 	}
+	// Checked before dispatch so no command silently ignores a baseline flag.
+	if opt.baselinePath != "" && cmd != "audit" && cmd != "verify-remediation" {
+		return &appError{Code: errInvalidFlags, Message: "--baseline is only supported with audit or verify-remediation"}
+	}
+	if opt.saveBaseline != "" && cmd != "audit" {
+		return &appError{Code: errInvalidFlags, Message: "--save-baseline is only supported with audit"}
+	}
+	if (opt.baselinePath != "" || opt.saveBaseline != "") && opt.allContainers {
+		return rejectAggregateBaseline(opt)
+	}
 
 	switch cmd {
 	case "help":
@@ -462,12 +475,6 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 	case "version":
 		if err := validateAICommand(format, cmd); err != nil {
 			return err
-		}
-		if (opt.baselinePath != "" || opt.saveBaseline != "") && cmd != "audit" && cmd != "verify-remediation" {
-			return &appError{Code: errInvalidFlags, Message: "--baseline and --save-baseline are only supported with audit or verify-remediation"}
-		}
-		if (opt.baselinePath != "" || opt.saveBaseline != "") && opt.allContainers {
-			return &appError{Code: errInvalidFlags, Message: "baseline flags require a single audit target"}
 		}
 		if err := validateSARIFCommand(format, cmd); err != nil {
 			return err
@@ -551,8 +558,9 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 	if opt.source == "docker" && strings.HasPrefix(target, "kubernetes://") {
 		sourceKind = snapshot.SourceKubernetes
 	}
-	if cmd != "audit" && sourceKind != snapshot.SourceDocker {
-		return &appError{Code: errInvalidFlags, Message: "--source is only supported with audit"}
+	auditBased := cmd == "audit" || cmd == "attack-paths" || cmd == "plan-remediation" || cmd == "verify-remediation"
+	if !auditBased && sourceKind != snapshot.SourceDocker {
+		return &appError{Code: errInvalidFlags, Message: "--source is only supported with audit, attack-paths, plan-remediation, and verify-remediation"}
 	}
 	if cmd == "host" && target != "" {
 		return &appError{Code: errInvalidFlags, Message: "host command does not accept a target"}
@@ -605,7 +613,7 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 	}
 
 	var activePolicy *policy.Policy
-	if cmd == "audit" || cmd == "attack-paths" || cmd == "scan" || cmd == "host" || cmd == "all" {
+	if auditBased || cmd == "scan" || cmd == "host" || cmd == "all" {
 		cwd, err := os.Getwd()
 		if err != nil {
 			return &appError{Code: errInternal, Message: "determine current directory", Cause: err}
@@ -625,18 +633,22 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 		if target == "" {
 			return &appError{Code: errTargetRequired, Message: "attack-paths requires an audit target"}
 		}
-		return runAttackPaths(ctx, stdout, format, target, opt, trivyOptions, activePolicy, failOn, minSeverity)
+		return runAttackPaths(ctx, stdout, format, target, opt, failOn)
 	}
 	if cmd == "diff" {
 		return runBaselineDiff(stdout, format, positionals, target)
 	}
 	if cmd == "plan-remediation" {
-		return runPlanRemediation(ctx, stdout, format, target, opt, activePolicy, failOn, minSeverity)
+		return runPlanRemediation(ctx, stdout, format, target, opt, failOn)
 	}
 	if cmd == "verify-remediation" {
-		return runVerifyRemediation(ctx, stdout, format, target, opt, activePolicy, failOn, minSeverity)
+		return runVerifyRemediation(ctx, stdout, format, target, opt, failOn)
 	}
 
+	snapshotOptions := scanRunOptions{
+		MinSeverity: minSeverity, IncludePass: !opt.noPass,
+		Policy: activePolicy, FailOn: failOn, ImageMaxAge: opt.imageMaxAge,
+	}
 	if cmd == "audit" && sourceKind == snapshot.SourceOCI {
 		if opt.allContainers {
 			return &appError{Code: errInvalidFlags, Message: "--source oci does not support --all"}
@@ -656,10 +668,7 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 		if err != nil {
 			return &appError{Code: errDockerAPI, Message: err.Error(), Cause: err}
 		}
-		rep := collectSnapshotAudit(snap, scanRunOptions{
-			MinSeverity: minSeverity, IncludePass: !opt.noPass,
-			Policy: activePolicy, FailOn: failOn,
-		})
+		rep := collectSnapshotAudit(snap, snapshotOptions)
 		if err := finalizeAuditBaseline(&rep, opt); err != nil {
 			return err
 		}
@@ -703,10 +712,7 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 				if collectErr != nil {
 					return &appError{Code: errDockerAPI, Message: collectErr.Error(), Cause: collectErr}
 				}
-				result := collectSnapshotAudit(snap, scanRunOptions{
-					MinSeverity: minSeverity, IncludePass: !opt.noPass,
-					Policy: activePolicy, FailOn: failOn,
-				})
+				result := collectSnapshotAudit(snap, snapshotOptions)
 				aggregate.Results = append(aggregate.Results, result)
 				aggregate.Summary = mergeSummaries(aggregate.Summary, &result.Summary)
 				aggregate.Verdict = combineVerdicts(aggregate.Verdict, result.Verdict)
@@ -723,10 +729,7 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 		if err != nil {
 			return &appError{Code: errDockerAPI, Message: err.Error(), Cause: err}
 		}
-		rep := collectSnapshotAudit(snap, scanRunOptions{
-			WithCVE: opt.withCVE, MinSeverity: minSeverity, IncludePass: !opt.noPass,
-			Trivy: trivyOptions, Policy: activePolicy, FailOn: failOn,
-		})
+		rep := collectSnapshotAudit(snap, snapshotOptions)
 		if err := finalizeAuditBaseline(&rep, opt); err != nil {
 			return err
 		}
@@ -740,7 +743,7 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 		if opt.withCVE {
 			return &appError{Code: errInvalidFlags, Message: "--cve is not supported with --source compose"}
 		}
-		collector := &source.ComposeCollector{AmmitVersion: version, Ruleset: scan.RULESET_VERSION}
+		collector := &source.ComposeCollector{AmmitVersion: version, Ruleset: scan.RULESET_VERSION, Timeout: opt.timeout}
 		targets, err := collector.Resolve(ctx, target, source.ResolveOptions{Selector: opt.selector})
 		if err != nil {
 			return &appError{Code: errDockerAPI, Message: err.Error(), Cause: err}
@@ -757,10 +760,7 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 			if collectErr != nil {
 				return &appError{Code: errDockerAPI, Message: collectErr.Error(), Cause: collectErr}
 			}
-			result := collectSnapshotAudit(snap, scanRunOptions{
-				MinSeverity: minSeverity, IncludePass: !opt.noPass,
-				Policy: activePolicy, FailOn: failOn,
-			})
+			result := collectSnapshotAudit(snap, snapshotOptions)
 			aggregate.Results = append(aggregate.Results, result)
 			aggregate.Summary = mergeSummaries(aggregate.Summary, &result.Summary)
 			aggregate.Verdict = combineVerdicts(aggregate.Verdict, result.Verdict)
@@ -770,13 +770,18 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 			aggregate.Coverage.Unknowns = append(aggregate.Coverage.Unknowns, result.Coverage.Unknowns...)
 			mergePolicy(&aggregate.Policy, result.Policy)
 		}
-		if len(aggregate.Results) == 1 && opt.selector != "" {
+		// A compose://file#service URI names one service, as --selector does.
+		selected := opt.selector != "" || strings.HasPrefix(target, "compose://") && strings.Contains(target, "#")
+		if len(aggregate.Results) == 1 && selected {
 			result := aggregate.Results[0]
 			if err := finalizeAuditBaseline(&result, opt); err != nil {
 				return err
 			}
 			err = emitReport(stdout, format, cmd, target, func() error { renderAudit(result); return nil }, result)
 			return policyError(err, result.Policy)
+		}
+		if err := rejectAggregateBaseline(opt); err != nil {
+			return err
 		}
 		err = emitReport(stdout, format, cmd, target, func() error { renderAuditAll(aggregate); return nil }, aggregate)
 		return policyError(err, aggregate.Policy)
@@ -786,7 +791,7 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 			return &appError{Code: errTargetRequired, Message: "containerd audit requires a container target or --all"}
 		}
 		collector := &source.ContainerdCollector{
-			AmmitVersion: version, Ruleset: scan.RULESET_VERSION, Endpoint: opt.criEndpoint,
+			AmmitVersion: version, Ruleset: scan.RULESET_VERSION, Endpoint: opt.criEndpoint, Timeout: opt.timeout,
 		}
 		var targets []snapshot.TargetRef
 		if opt.allContainers {
@@ -803,10 +808,7 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 			if collectErr != nil {
 				return &appError{Code: errDockerAPI, Message: collectErr.Error(), Cause: collectErr}
 			}
-			results = append(results, collectSnapshotAudit(snap, scanRunOptions{
-				MinSeverity: minSeverity, IncludePass: !opt.noPass,
-				Policy: activePolicy, FailOn: failOn,
-			}))
+			results = append(results, collectSnapshotAudit(snap, snapshotOptions))
 		}
 		if len(results) == 1 && !opt.allContainers {
 			if err := finalizeAuditBaseline(&results[0], opt); err != nil {
@@ -823,7 +825,7 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 		collector := &source.KubernetesCollector{
 			AmmitVersion: version, Ruleset: scan.RULESET_VERSION,
 			Namespace: opt.namespace, Context: opt.context, Selector: opt.selector,
-			Kubeconfig: opt.kubeconfig,
+			Kubeconfig: opt.kubeconfig, Timeout: opt.timeout,
 		}
 		resolveTarget := target
 		if opt.allContainers && resolveTarget == "" {
@@ -839,10 +841,7 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 			if collectErr != nil {
 				return &appError{Code: errDockerAPI, Message: collectErr.Error(), Cause: collectErr}
 			}
-			results = append(results, collectSnapshotAudit(snap, scanRunOptions{
-				MinSeverity: minSeverity, IncludePass: !opt.noPass,
-				Policy: activePolicy, FailOn: failOn,
-			}))
+			results = append(results, collectSnapshotAudit(snap, snapshotOptions))
 		}
 		if len(results) == 1 && !opt.allContainers && opt.selector == "" {
 			if err := finalizeAuditBaseline(&results[0], opt); err != nil {
@@ -850,6 +849,9 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 			}
 			err = emitReport(stdout, format, cmd, target, func() error { renderAudit(results[0]); return nil }, results[0])
 			return policyError(err, results[0].Policy)
+		}
+		if err := rejectAggregateBaseline(opt); err != nil {
+			return err
 		}
 		aggregate := auditAllFromReports(results)
 		err = emitReport(stdout, format, cmd, target, func() error { renderAuditAll(aggregate); return nil }, aggregate)
@@ -896,6 +898,9 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 	if cmd == "audit" && (target == "" || opt.allContainers) {
 		if target != "" && opt.allContainers {
 			return &appError{Code: errInvalidFlags, Message: "audit target and --all are mutually exclusive"}
+		}
+		if err := rejectAggregateBaseline(opt); err != nil {
+			return err
 		}
 		rep, err := collectAuditAll(ctx, cli, opt.imageMaxAge, scanRunOptions{
 			WithCVE: opt.withCVE, MinSeverity: minSeverity, IncludePass: !opt.noPass, Trivy: trivyOptions,
@@ -1147,7 +1152,7 @@ func helpData() any {
 			{"--trivy-timeout", "Trivy execution timeout", "5m"},
 			{"--trivy-offline", "Use Trivy offline mode", "false"},
 			{"--trivy-severity", "Trivy severity filter", "all"},
-			{"--timeout", "Docker API timeout", "30s"},
+			{"--timeout", "Runtime API and helper CLI timeout", "30s"},
 			{"--image-max-age", "Maximum image age", "180d"},
 			{"--source", "Audit source: docker, podman, oci, compose, containerd, or kubernetes", "docker"},
 			{"--selector", "Compose service selector", "all"},
@@ -1311,69 +1316,36 @@ func appTargetError(err error) error {
 	}
 }
 
-func runAttackPaths(ctx context.Context, stdout io.Writer, format outputFormat, target string, opt options, trivy scan.TrivyOptions, activePolicy *policy.Policy, failOn, minSeverity scan.Severity) error {
-	_ = trivy
-	_ = activePolicy
-	args := []string{"--format", "json-compact", "--source", opt.source, "--host", opt.host, "audit", target}
-	if opt.selector != "" {
-		args = append(args, "--selector", opt.selector)
-	}
-	if opt.criEndpoint != "" {
-		args = append(args, "--cri-endpoint", opt.criEndpoint)
-	}
-	if opt.namespace != "" {
-		args = append(args, "--namespace", opt.namespace)
-	}
-	if opt.context != "" {
-		args = append(args, "--context", opt.context)
-	}
-	if opt.kubeconfig != "" {
-		args = append(args, "--kubeconfig", opt.kubeconfig)
-	}
-	if failOn != "" {
-		args = append(args, "--fail-on", string(failOn))
-	}
-	if minSeverity != "" {
-		args = append(args, "--min-severity", string(minSeverity))
-	}
-	if opt.noPass {
-		args = append(args, "--no-pass")
-	}
-	var buffer bytes.Buffer
-	err := runWithIO(ctx, args, strings.NewReader(""), &buffer, io.Discard)
+func runAttackPaths(ctx context.Context, stdout io.Writer, format outputFormat, target string, opt options, failOn scan.Severity) error {
+	results, err := auditTargetReports(ctx, target, opt, failOn)
 	if err != nil && errorCode(err) != errPolicyFailed {
 		return err
 	}
-	var envelope struct {
-		Data json.RawMessage `json:"data"`
+	pathReport := attackPathReport{Target: results[0].Target, Source: results[0].Source}
+	if len(results) > 1 {
+		pathReport.Target = target
 	}
-	if decodeErr := json.Unmarshal(buffer.Bytes(), &envelope); decodeErr != nil {
-		return &appError{Code: errInternal, Message: "decode nested audit report", Cause: decodeErr}
-	}
-	var report auditReport
-	if decodeErr := json.Unmarshal(envelope.Data, &report); decodeErr != nil {
-		return &appError{Code: errInternal, Message: "decode attack-path audit report", Cause: decodeErr}
-	}
-	pathReport := attackPathReport{
-		Target: report.Target, Source: report.Source,
-		Graph: attackpath.Graph{Paths: report.AttackPaths},
+	for _, result := range results {
+		pathReport.Graph.Paths = append(pathReport.Graph.Paths, result.AttackPaths...)
 	}
 	var emitErr error
 	switch format {
 	case formatAI, formatJSON, formatJSONCompact:
 		emitErr = emitJSONValue(pathReport, stdout)
-	case formatSARIF:
-		return &appError{Code: errInvalidFlags, Message: "--format sarif is not supported with attack-paths"}
 	default:
 		emitErr = renderAttackPaths(pathReport)
 	}
 	if emitErr != nil {
 		return emitErr
 	}
-	if errorCode(err) == errPolicyFailed {
-		return err
+	return err
+}
+
+func rejectAggregateBaseline(opt options) error {
+	if opt.baselinePath == "" && opt.saveBaseline == "" {
+		return nil
 	}
-	return nil
+	return &appError{Code: errInvalidFlags, Message: "baseline flags require a single audit target"}
 }
 
 func persistAuditBaseline(path string, audit auditReport) error {
@@ -1421,7 +1393,7 @@ func runBaselineDiff(stdout io.Writer, format outputFormat, positionals []string
 	return emitReport(stdout, format, "diff", "", func() error { return renderBaselineDiff(diff) }, diff)
 }
 
-func runVerifyRemediation(ctx context.Context, stdout io.Writer, format outputFormat, target string, opt options, activePolicy *policy.Policy, failOn, minSeverity scan.Severity) error {
+func runVerifyRemediation(ctx context.Context, stdout io.Writer, format outputFormat, target string, opt options, failOn scan.Severity) error {
 	if target == "" {
 		return &appError{Code: errTargetRequired, Message: "verify-remediation requires a target"}
 	}
@@ -1435,9 +1407,7 @@ func runVerifyRemediation(ctx context.Context, stdout io.Writer, format outputFo
 	if err != nil {
 		return &appError{Code: errInvalidFlags, Message: err.Error(), Cause: err}
 	}
-	optWithSaved := opt
-	optWithSaved.saveBaseline = ""
-	current, err := auditTargetReport(ctx, target, optWithSaved, activePolicy, failOn, minSeverity)
+	current, err := auditSingleTarget(ctx, target, opt, failOn)
 	if err != nil {
 		return err
 	}
@@ -1446,14 +1416,14 @@ func runVerifyRemediation(ctx context.Context, stdout io.Writer, format outputFo
 	return emitReport(stdout, format, "verify-remediation", target, func() error { return renderVerification(verified) }, verified)
 }
 
-func runPlanRemediation(ctx context.Context, stdout io.Writer, format outputFormat, target string, opt options, activePolicy *policy.Policy, failOn, minSeverity scan.Severity) error {
+func runPlanRemediation(ctx context.Context, stdout io.Writer, format outputFormat, target string, opt options, failOn scan.Severity) error {
 	if target == "" {
 		return &appError{Code: errTargetRequired, Message: "plan-remediation requires a target"}
 	}
 	if opt.findingID == "" {
 		return &appError{Code: errInvalidFlags, Message: "--finding is required"}
 	}
-	audit, err := auditTargetReport(ctx, target, opt, activePolicy, failOn, minSeverity)
+	audit, err := auditSingleTarget(ctx, target, opt, failOn)
 	if err != nil {
 		return err
 	}
@@ -1464,44 +1434,67 @@ func runPlanRemediation(ctx context.Context, stdout io.Writer, format outputForm
 	return emitReport(stdout, format, "plan-remediation", target, func() error { return renderRemediationPlan(plan) }, plan)
 }
 
-func auditTargetReport(ctx context.Context, target string, opt options, activePolicy *policy.Policy, failOn, minSeverity scan.Severity) (auditReport, error) {
+func auditSingleTarget(ctx context.Context, target string, opt options, failOn scan.Severity) (auditReport, error) {
+	results, err := auditTargetReports(ctx, target, opt, failOn)
+	if err != nil && errorCode(err) != errPolicyFailed {
+		return auditReport{}, err
+	}
+	if len(results) != 1 {
+		return auditReport{}, &appError{Code: errInvalidFlags, Message: "remediation requires a single audit target"}
+	}
+	return results[0], nil
+}
+
+// auditTargetReports runs `audit` for the commands built on top of it, without
+// display filters. An audit covering several containers or services yields one
+// report each. A policy failure is returned together with the reports.
+func auditTargetReports(ctx context.Context, target string, opt options, failOn scan.Severity) ([]auditReport, error) {
 	args := []string{
 		"--format", "json-compact", "--source", opt.source, "--host", opt.host,
 		"--timeout", opt.timeout.String(), "--image-max-age", opt.imageMaxAge.String(),
-		"audit", target, "--no-pass=false",
 	}
 	for flag, value := range map[string]string{
 		"--selector": opt.selector, "--cri-endpoint": opt.criEndpoint,
 		"--namespace": opt.namespace, "--context": opt.context, "--kubeconfig": opt.kubeconfig,
-		"--policy": opt.policyPath,
+		"--policy": opt.policyPath, "--fail-on": string(failOn),
 	} {
 		if value != "" {
 			args = append(args, flag, value)
 		}
 	}
-	if failOn != "" {
-		args = append(args, "--fail-on", string(failOn))
-	}
-	if minSeverity != "" {
-		args = append(args, "--min-severity", string(minSeverity))
-	}
-	_ = activePolicy
+	// "--" keeps a target that starts with "-" from being read as a flag.
+	args = append(args, "--", "audit", target)
+
+	// The nested run changes process-wide output settings; restore them.
+	previousOutput, previousColor, previousJSON := render.Output(), render.ColorEnabled(), cliJSON
 	var buffer bytes.Buffer
-	err := runWithIO(ctx, args, strings.NewReader(""), &buffer, io.Discard)
-	if err != nil && errorCode(err) != errPolicyFailed {
-		return auditReport{}, err
+	runErr := runWithIO(ctx, args, strings.NewReader(""), &buffer, io.Discard)
+	render.SetOutput(previousOutput)
+	render.SetColor(previousColor)
+	cliJSON = previousJSON
+	if runErr != nil && errorCode(runErr) != errPolicyFailed {
+		return nil, runErr
 	}
 	var envelope struct {
 		Data json.RawMessage `json:"data"`
 	}
 	if err := json.Unmarshal(buffer.Bytes(), &envelope); err != nil {
-		return auditReport{}, &appError{Code: errInternal, Message: "decode audit report", Cause: err}
+		return nil, &appError{Code: errInternal, Message: "decode audit report", Cause: err}
+	}
+	var aggregate struct {
+		Results []auditReport `json:"results"`
+	}
+	if err := json.Unmarshal(envelope.Data, &aggregate); err != nil {
+		return nil, &appError{Code: errInternal, Message: "decode audit report data", Cause: err}
+	}
+	if len(aggregate.Results) > 0 {
+		return aggregate.Results, runErr
 	}
 	var audit auditReport
 	if err := json.Unmarshal(envelope.Data, &audit); err != nil {
-		return auditReport{}, &appError{Code: errInternal, Message: "decode audit report data", Cause: err}
+		return nil, &appError{Code: errInternal, Message: "decode audit report data", Cause: err}
 	}
-	return audit, nil
+	return []auditReport{audit}, runErr
 }
 
 func auditReportFromBaseline(value baseline.Baseline, current auditReport) auditReport {
@@ -1558,12 +1551,12 @@ func cveRows(report scanReport) []findingRow {
 func sarifTargets(target string, data any) []output.SARIFTarget {
 	switch report := data.(type) {
 	case auditReport:
-		return []output.SARIFTarget{{Name: report.Name, Findings: rowsToFindings(report.Findings)}}
+		return []output.SARIFTarget{{Name: report.Name, URI: artifactURI(report.Target), Findings: rowsToFindings(report.Findings)}}
 	case auditAllReport:
 		targets := make([]output.SARIFTarget, 0, len(report.Results))
 		for _, result := range report.Results {
 			targets = append(targets, output.SARIFTarget{
-				Name: result.Name, Findings: rowsToFindings(result.Findings),
+				Name: result.Name, URI: artifactURI(result.Target), Findings: rowsToFindings(result.Findings),
 			})
 		}
 		return targets
@@ -1588,6 +1581,30 @@ func sarifTargets(target string, data any) []output.SARIFTarget {
 	default:
 		return []output.SARIFTarget{{Name: target}}
 	}
+}
+
+// artifactURI returns the file behind a file-based audit target, relative to
+// the working directory, or "" when there is none.
+func artifactURI(target string) string {
+	var file string
+	if rest, ok := strings.CutPrefix(target, "compose://"); ok {
+		file, _, _ = strings.Cut(rest, "#")
+	} else if rest, ok := strings.CutPrefix(target, "oci-layout://"); ok {
+		file = filepath.Join(rest, "index.json")
+	} else if rest, ok := strings.CutPrefix(target, "oci-archive://"); ok {
+		file = rest
+	} else {
+		return ""
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	relative, err := filepath.Rel(cwd, filepath.FromSlash(file))
+	if err != nil || !filepath.IsLocal(relative) {
+		return ""
+	}
+	return (&url.URL{Path: filepath.ToSlash(relative)}).EscapedPath()
 }
 
 func rowsToFindings(rows []findingRow) []scan.Finding {

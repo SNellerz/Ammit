@@ -1,0 +1,58 @@
+{
+ "Id": "90d1000000000000000000000000000000000000000000000000000000000000",
+ "Name": "/synthetic-rootless",
+ "Created": "2026-01-01T00:00:00Z",
+ "AppArmorProfile": "",
+ "State": {
+  "Status": "running",
+  "Running": true
+ },
+ "Image": "sha256:d43445c2c1a7ee97dd6862fcedbf2e44281d8bd5dc31d6a987fe298bb7d0ffab",
+ "Config": {
+  "Image": "localhost/synthetic/rootless:1.0",
+  "User": "10001",
+  "Env": [
+   "MODE=synthetic"
+  ]
+ },
+ "HostConfig": {
+  "Privileged": false,
+  "NetworkMode": "pasta",
+  "PidMode": "private",
+  "IpcMode": "shareable",
+  "UTSMode": "private",
+  "UsernsMode": "",
+  "CgroupnsMode": "",
+  "CapAdd": [],
+  "CapDrop": [
+   "CHOWN",
+   "DAC_OVERRIDE",
+   "FOWNER",
+   "FSETID",
+   "KILL",
+   "NET_BIND_SERVICE",
+   "SETFCAP",
+   "SETGID",
+   "SETPCAP",
+   "SETUID",
+   "SYS_CHROOT"
+  ],
+  "SecurityOpt": [
+   "no-new-privileges"
+  ],
+  "ReadonlyRootfs": true,
+  "PidsLimit": 2048,
+  "Memory": 67108864,
+  "OomKillDisable": false,
+  "PortBindings": {},
+  "Devices": [],
+  "PublishAllPorts": false,
+  "ExtraHosts": [],
+  "LogConfig": {
+   "Type": "journald",
+   "Config": null
+  },
+  "Runtime": "oci"
+ },
+ "Mounts": []
+}

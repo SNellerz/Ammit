@@ -6,26 +6,71 @@
       "description": "Synthetic privileged Docker workload with a runtime socket mount.",
       "source": "docker",
       "snapshot": {
-        "target": {"kind":"docker","uri":"docker://synthetic-hostile","name":"hostile"},
-        "workload": {
-          "identity":"synthetic-hostile","image_ref":"example/hostile:latest","user":"0",
-          "privileged":true,"readonly_rootfs":false,
-          "mounts":[{"type":"bind","source":"/var/run/docker.sock","destination":"/var/run/docker.sock","read_only":true}]
+        "target": {
+          "kind": "docker",
+          "uri": "docker://synthetic-hostile",
+          "name": "hostile"
         },
-        "observations":[
-          {"field":"workload.privileged","state":"observed","confidence":"definitive","value":true},
-          {"field":"workload.user","state":"observed","confidence":"definitive","value":"0"}
+        "workload": {
+          "identity": "synthetic-hostile",
+          "image_ref": "example/hostile:latest",
+          "user": "0",
+          "privileged": true,
+          "readonly_rootfs": false,
+          "mounts": [
+            {
+              "type": "bind",
+              "source": "/var/run/docker.sock",
+              "destination": "/var/run/docker.sock",
+              "read_only": true
+            }
+          ]
+        },
+        "observations": [
+          {
+            "field": "workload.privileged",
+            "state": "observed",
+            "confidence": "definitive",
+            "value": true
+          },
+          {
+            "field": "workload.user",
+            "state": "observed",
+            "confidence": "definitive",
+            "value": "0"
+          },
+          {
+            "field": "workload.mounts",
+            "state": "observed",
+            "confidence": "definitive",
+            "value": 1,
+            "source": "synthetic"
+          }
         ],
-        "coverage":{"overall":"partial","confidence":"high","domains":[]},
-        "provenance":{"source":"docker","collected_at":"2026-01-01T00:00:00Z","collector":"synthetic"}
+        "coverage": {
+          "overall": "partial",
+          "confidence": "high",
+          "domains": []
+        },
+        "provenance": {
+          "source": "docker",
+          "collected_at": "2026-01-01T00:00:00Z",
+          "collector": "synthetic"
+        }
       },
       "expected": {
-        "findings":[
-          {"id":"AMMIT-PRIV-001","status":"fail"},
-          {"id":"AMMIT-USER-001","status":"fail"}
+        "findings": [
+          {
+            "id": "AMMIT-PRIV-001",
+            "status": "fail"
+          },
+          {
+            "id": "AMMIT-USER-001",
+            "status": "fail"
+          }
         ],
-        "coverage":"partial",
-        "attack_paths":1
+        "coverage": "partial",
+        "attack_paths": 3
       }
     },
     {
@@ -33,25 +78,1125 @@
       "description": "Synthetic Kubernetes image declaration with unavailable runtime facts.",
       "source": "kubernetes",
       "snapshot": {
-        "target":{"kind":"kubernetes","uri":"kubernetes://prod/api/api","name":"prod/api/api","namespace":"prod"},
-        "workload":{"identity":"pod/api","image_ref":"example/api@sha256:abc","user":"1000","privileged":false,"readonly_rootfs":true},
-        "observations":[
-          {"field":"workload.privileged","state":"observed","confidence":"definitive","value":false},
-          {"field":"workload.user","state":"observed","confidence":"definitive","value":"1000"},
-          {"field":"image.created","state":"not_requested","confidence":"low","detail":"not exposed by pod JSON"}
+        "target": {
+          "kind": "kubernetes",
+          "uri": "kubernetes://prod/api/api",
+          "name": "prod/api/api",
+          "namespace": "prod"
+        },
+        "workload": {
+          "identity": "pod/api",
+          "image_ref": "example/api@sha256:abc",
+          "user": "1000",
+          "privileged": false,
+          "readonly_rootfs": true
+        },
+        "observations": [
+          {
+            "field": "workload.privileged",
+            "state": "observed",
+            "confidence": "definitive",
+            "value": false
+          },
+          {
+            "field": "workload.user",
+            "state": "observed",
+            "confidence": "definitive",
+            "value": "1000"
+          },
+          {
+            "field": "image.created",
+            "state": "not_requested",
+            "confidence": "low",
+            "detail": "not exposed by pod JSON"
+          }
         ],
-        "coverage":{"overall":"partial","confidence":"medium","domains":[]},
-        "provenance":{"source":"kubernetes","collected_at":"2026-01-01T00:00:00Z","collector":"synthetic"}
+        "coverage": {
+          "overall": "partial",
+          "confidence": "medium",
+          "domains": []
+        },
+        "provenance": {
+          "source": "kubernetes",
+          "collected_at": "2026-01-01T00:00:00Z",
+          "collector": "synthetic"
+        }
       },
-      "expected":{
-        "findings":[
-          {"id":"AMMIT-PRIV-001","status":"pass"},
-          {"id":"AMMIT-USER-001","status":"pass"},
-          {"id":"AMMIT-IMG-003","status":"unknown"}
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-PRIV-001",
+            "status": "pass"
+          },
+          {
+            "id": "AMMIT-USER-001",
+            "status": "pass"
+          },
+          {
+            "id": "AMMIT-IMG-003",
+            "status": "unknown"
+          }
         ],
-        "coverage":"partial",
-        "attack_paths":0
+        "coverage": "partial",
+        "attack_paths": 0
       }
+    },
+    {
+      "id": "containerd-empty-info-is-not-uid-zero",
+      "description": "Exited CRI container whose verbose info object is empty.",
+      "source": "containerd",
+      "security_intent": "An empty info block is missing evidence, not a container running as UID 0.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/containerd/containerd-empty-info-is-not-uid-zero/ps.json",
+          "fixtures/containerd/containerd-empty-info-is-not-uid-zero/inspect.json",
+          "fixtures/containerd/containerd-empty-info-is-not-uid-zero/images.json"
+        ],
+        "collected_at": "2026-01-01T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-USER-001",
+            "status": "unknown",
+            "reason": "No process UID was returned."
+          },
+          {
+            "id": "AMMIT-FS-001",
+            "status": "unknown",
+            "reason": "No runtime spec was returned."
+          },
+          {
+            "id": "AMMIT-CAP-003",
+            "status": "unknown",
+            "reason": "No capability set was returned."
+          },
+          {
+            "id": "AMMIT-MOUNT-001",
+            "status": "unknown",
+            "reason": "No mount list was returned."
+          },
+          {
+            "id": "AMMIT-NS-001",
+            "status": "unknown",
+            "reason": "No namespace list was returned."
+          },
+          {
+            "id": "AMMIT-PRIV-001",
+            "status": "unknown",
+            "reason": "Privileged mode was not returned."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0,
+        "confidence": "low"
+      },
+      "must_not_happen": [
+        "Go zero values are reported as observed facts",
+        "NS and MOUNT rules disappear instead of returning unknown",
+        "An exited state alone suppresses findings"
+      ],
+      "references": [
+        "https://github.com/kubernetes/cri-api/blob/master/pkg/apis/runtime/v1/api.proto",
+        "https://github.com/containerd/containerd/blob/fe1c32d1b541b8af48859b81e6717bd9035e7ac8/internal/cri/server/container_status.go"
+      ]
+    },
+    {
+      "id": "kubernetes-pending-pod-has-no-image-id",
+      "description": "Unscheduled Pod with a digest-pinned image and no container status.",
+      "source": "kubernetes",
+      "security_intent": "A missing status must degrade evidence, not satisfy it.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/kubernetes/kubernetes-pending-pod-has-no-image-id/pod.json"
+        ],
+        "collected_at": "2026-01-01T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-IMG-002",
+            "status": "unknown",
+            "reason": "The rule declares image.id as an input, and no image has been resolved."
+          },
+          {
+            "id": "AMMIT-IMG-003",
+            "status": "unknown",
+            "reason": "Creation time is not in Pod JSON."
+          },
+          {
+            "id": "AMMIT-PRIV-001",
+            "status": "pass",
+            "reason": "The declaration is observed."
+          },
+          {
+            "id": "AMMIT-USER-001",
+            "status": "pass",
+            "reason": "runAsUser 10001 is declared."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0,
+        "confidence": "medium"
+      },
+      "must_not_happen": [
+        "An empty imageID counts as a repository digest",
+        "image.id is recorded as definitively observed with an empty value"
+      ],
+      "references": [
+        "https://github.com/kubernetes/api/blob/1677a6978b691d13dfe36bee076aaa9e6861247e/core/v1/types.go"
+      ]
+    },
+    {
+      "id": "docker-socket-shadowed-by-later-mount",
+      "description": "Hardened container with the Docker socket and a second sensitive read-only bind mount.",
+      "source": "docker",
+      "security_intent": "A runtime-control path must survive when another MOUNT-001 finding sorts after the socket.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/docker/docker-socket-shadowed-by-later-mount/inspect.json",
+          "fixtures/docker/docker-socket-shadowed-by-later-mount/image.json",
+          "fixtures/docker/docker-socket-shadowed-by-later-mount/info.json"
+        ],
+        "collected_at": "2026-01-01T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-MOUNT-001",
+            "status": "fail",
+            "reason": "The Docker socket is a control interface; read-only mode does not make it safe."
+          },
+          {
+            "id": "AMMIT-PRIV-001",
+            "status": "pass",
+            "reason": "Privileged is observed false."
+          },
+          {
+            "id": "AMMIT-USER-001",
+            "status": "pass",
+            "reason": "UID 10001 is observed."
+          },
+          {
+            "id": "AMMIT-CAP-003",
+            "status": "pass",
+            "reason": "CapDrop contains ALL."
+          },
+          {
+            "id": "AMMIT-FS-002",
+            "status": "pass",
+            "reason": "Both path lists are present and non-empty."
+          }
+        ],
+        "coverage": "complete",
+        "attack_paths": 2,
+        "confidence": "definitive"
+      },
+      "must_not_happen": [
+        "Path count depends on which MOUNT-001 finding is processed last",
+        "A read-only socket mount suppresses the runtime-control path"
+      ],
+      "references": [
+        "https://docs.docker.com/engine/security/",
+        "https://github.com/SNellerz/Ammit/blob/b931d623c6273a17292f59c66b1b0ed67dc9faca/internal/attackpath/types.go"
+      ]
+    },
+    {
+      "id": "containerd-host-namespaces-by-omission",
+      "description": "Non-root CRI container sharing the host PID and network namespaces.",
+      "source": "containerd",
+      "security_intent": "OCI runtime semantics: an omitted namespace means the runtime namespace is inherited.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/containerd/containerd-host-namespaces-by-omission/ps.json",
+          "fixtures/containerd/containerd-host-namespaces-by-omission/inspect.json",
+          "fixtures/containerd/containerd-host-namespaces-by-omission/images.json"
+        ],
+        "collected_at": "2026-01-01T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-NS-001",
+            "status": "fail",
+            "reason": "No pid entry, so the host PID namespace is inherited."
+          },
+          {
+            "id": "AMMIT-NET-001",
+            "status": "fail",
+            "reason": "No network entry, so the host network is inherited."
+          },
+          {
+            "id": "AMMIT-FS-001",
+            "status": "pass",
+            "reason": "root.readonly is true."
+          },
+          {
+            "id": "AMMIT-USER-001",
+            "status": "pass",
+            "reason": "Process UID is 10001."
+          },
+          {
+            "id": "AMMIT-PRIV-001",
+            "status": "unknown",
+            "reason": "The collector does not read a privileged flag."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 1,
+        "confidence": "medium"
+      },
+      "must_not_happen": [
+        "A host namespace is silent because no entry equals the word host",
+        "A read-only root filesystem is reported as writable"
+      ],
+      "references": [
+        "https://github.com/opencontainers/runtime-spec/blob/main/config-linux.md",
+        "https://github.com/opencontainers/runtime-spec/blob/main/config.md",
+        "https://github.com/containerd/containerd/blob/fe1c32d1b541b8af48859b81e6717bd9035e7ac8/internal/cri/opts/spec_opts.go"
+      ]
+    },
+    {
+      "id": "kubernetes-bidirectional-mount-and-hostport",
+      "description": "Privileged Pod with a Bidirectional hostPath mount and a hostPort.",
+      "source": "kubernetes",
+      "security_intent": "Mount propagation and hostPort reach the rules.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/kubernetes/kubernetes-bidirectional-mount-and-hostport/pod.json"
+        ],
+        "collected_at": "2026-01-01T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-PRIV-001",
+            "status": "fail",
+            "reason": "Privileged is true."
+          },
+          {
+            "id": "AMMIT-MOUNT-010",
+            "status": "fail",
+            "reason": "Bidirectional corresponds to rshared."
+          },
+          {
+            "id": "AMMIT-NET-002",
+            "status": "fail",
+            "reason": "hostPort is set with no hostIP."
+          },
+          {
+            "id": "AMMIT-USER-001",
+            "status": "fail",
+            "reason": "runAsUser is 0."
+          },
+          {
+            "id": "AMMIT-SECOPT-001",
+            "status": "fail",
+            "reason": "Escalation is always allowed when privileged."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 2,
+        "confidence": "medium"
+      },
+      "must_not_happen": [
+        "MOUNT-010 is silent for Bidirectional",
+        "NET-002 is silent for hostPort",
+        "MOUNT-010 or NET-002 alone adds a host-control path"
+      ],
+      "references": [
+        "https://github.com/kubernetes/api/blob/1677a6978b691d13dfe36bee076aaa9e6861247e/core/v1/types.go",
+        "https://kubernetes.io/docs/concepts/security/pod-security-standards/"
+      ]
+    },
+    {
+      "id": "compose-canonical-devices-and-extra-hosts",
+      "description": "Service with a kernel-memory device and a host-gateway alias, in rendered Compose JSON.",
+      "source": "compose",
+      "security_intent": "The real shapes emitted by docker compose config decode correctly.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/compose/compose-canonical-devices-and-extra-hosts/config.json"
+        ],
+        "target": "probe",
+        "collected_at": "2026-01-01T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-DEV-002",
+            "status": "fail",
+            "reason": "/dev/mem is a kernel-memory device."
+          },
+          {
+            "id": "AMMIT-NET-004",
+            "status": "info",
+            "reason": "The mapping resolves to host-gateway."
+          },
+          {
+            "id": "AMMIT-PRIV-001",
+            "status": "pass",
+            "reason": "Privileged is not declared."
+          },
+          {
+            "id": "AMMIT-RES-001",
+            "status": "pass",
+            "reason": "deploy.resources.limits.pids is 64."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 1,
+        "confidence": "medium"
+      },
+      "must_not_happen": [
+        "One service with extra_hosts makes the whole project unauditable",
+        "/dev/mem is downgraded to the generic DEV-001 tier"
+      ],
+      "references": [
+        "https://github.com/compose-spec/compose-go/blob/24017bbea108de82082eaf7957341bc2c2c776cc/types/hostList.go",
+        "https://github.com/compose-spec/compose-go/blob/24017bbea108de82082eaf7957341bc2c2c776cc/types/types.go",
+        "https://github.com/compose-spec/compose-spec/blob/2109aa20513b6aa60c40c994b7b1496911734187/spec.md"
+      ]
+    },
+    {
+      "id": "kubernetes-pod-level-restricted-context",
+      "description": "Hardened Pod that sets its user and seccomp profile at Pod level.",
+      "source": "kubernetes",
+      "security_intent": "Pod-level securityContext is inherited, and a hardened Pod is not reported as weak.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/kubernetes/kubernetes-pod-level-restricted-context/pod.json"
+        ],
+        "collected_at": "2026-01-01T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-USER-001",
+            "status": "pass",
+            "reason": "Pod-level runAsUser 10001 applies to the container."
+          },
+          {
+            "id": "AMMIT-SECOPT-001",
+            "status": "pass",
+            "reason": "allowPrivilegeEscalation false sets no_new_privs."
+          },
+          {
+            "id": "AMMIT-PRIV-001",
+            "status": "pass",
+            "reason": "Privileged is unset, which defaults to false."
+          },
+          {
+            "id": "AMMIT-CAP-003",
+            "status": "pass",
+            "reason": "Drops ALL."
+          },
+          {
+            "id": "AMMIT-FS-001",
+            "status": "pass",
+            "reason": "Read-only root filesystem is set."
+          },
+          {
+            "id": "AMMIT-RES-003",
+            "status": "pass",
+            "reason": "A memory limit is set."
+          },
+          {
+            "id": "AMMIT-FS-002",
+            "status": "unknown",
+            "reason": "Pod JSON does not expose masked paths."
+          },
+          {
+            "id": "AMMIT-RES-001",
+            "status": "unknown",
+            "reason": "No Pod limit is set; a kubelet limit may still apply."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0,
+        "confidence": "medium"
+      },
+      "must_not_happen": [
+        "Pod-level fields are ignored",
+        "A container value fails to override the Pod value",
+        "A Kubernetes field is treated as the Docker option string no-new-privileges"
+      ],
+      "references": [
+        "https://kubernetes.io/docs/tasks/configure-pod-container/security-context/",
+        "https://github.com/kubernetes/api/blob/1677a6978b691d13dfe36bee076aaa9e6861247e/core/v1/types.go",
+        "https://kubernetes.io/docs/concepts/security/pod-security-standards/",
+        "https://kubernetes.io/docs/concepts/policy/pid-limiting/"
+      ]
+    },
+    {
+      "id": "compose-edge-service-limits-and-isolation",
+      "description": "Service with service-level limits and an unscoped published port, beside a privileged sibling.",
+      "source": "compose",
+      "security_intent": "Service-level limits and ports are honoured, and a sibling service never changes the result.",
+      "source_configuration": {
+        "target_service": "edge",
+        "fixtures": [
+          "fixtures/compose/compose-edge-service-limits-and-isolation/config.json"
+        ],
+        "target": "edge",
+        "collected_at": "2026-01-01T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-NET-002",
+            "status": "fail",
+            "reason": "No host_ip means all interfaces."
+          },
+          {
+            "id": "AMMIT-RES-001",
+            "status": "pass",
+            "reason": "pids_limit is 64."
+          },
+          {
+            "id": "AMMIT-RES-003",
+            "status": "pass",
+            "reason": "mem_limit is 64 MiB."
+          },
+          {
+            "id": "AMMIT-PRIV-001",
+            "status": "pass",
+            "reason": "This service is not privileged; the sibling is."
+          },
+          {
+            "id": "AMMIT-USER-001",
+            "status": "unknown",
+            "reason": "Compose falls back to the image USER, which was not inspected."
+          },
+          {
+            "id": "AMMIT-FS-002",
+            "status": "unknown",
+            "reason": "Compose does not declare masked paths."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0,
+        "confidence": "medium"
+      },
+      "must_not_happen": [
+        "Findings from service admin appear under service edge",
+        "An unset user is reported as definitively root",
+        "A declared port produces neither a finding nor an unknown"
+      ],
+      "references": [
+        "https://github.com/compose-spec/compose-spec/blob/2109aa20513b6aa60c40c994b7b1496911734187/spec.md",
+        "https://github.com/compose-spec/compose-go/blob/24017bbea108de82082eaf7957341bc2c2c776cc/types/types.go",
+        "https://docs.docker.com/engine/network/port-publishing/"
+      ]
+    },
+    {
+      "id": "oci-attestation-manifest-listed-first",
+      "description": "OCI layout whose index lists a build attestation before the runnable linux/amd64 image.",
+      "source": "oci",
+      "security_intent": "Rules must judge the runnable image, not attestation metadata, and must redact its environment.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/oci/oci-attestation-manifest-listed-first/oci-layout",
+          "fixtures/oci/oci-attestation-manifest-listed-first/index.json",
+          "fixtures/oci/oci-attestation-manifest-listed-first/blobs/sha256/*"
+        ],
+        "collected_at": "2026-01-01T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-USER-001",
+            "status": "pass",
+            "reason": "The runnable config sets UID 10001."
+          },
+          {
+            "id": "AMMIT-ENV-001",
+            "status": "fail",
+            "reason": "The runnable config has a secret-looking key."
+          },
+          {
+            "id": "AMMIT-PRIV-001",
+            "status": "unknown",
+            "reason": "An image cannot state privileged mode."
+          },
+          {
+            "id": "AMMIT-MOUNT-001",
+            "status": "unknown",
+            "reason": "An image cannot state host mounts."
+          },
+          {
+            "id": "AMMIT-NET-001",
+            "status": "unknown",
+            "reason": "An image cannot state host networking."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0,
+        "confidence": "medium",
+        "output_excludes": [
+          "canary-not-a-secret"
+        ]
+      },
+      "must_not_happen": [
+        "Result changes when index order changes",
+        "The value canary-not-a-secret appears in any output",
+        "A runtime rule returns pass from image evidence"
+      ],
+      "references": [
+        "https://docs.docker.com/build/metadata/attestations/attestation-storage/",
+        "https://github.com/opencontainers/image-spec/blob/main/image-index.md",
+        "https://github.com/opencontainers/image-spec/blob/main/config.md"
+      ]
+    },
+    {
+      "id": "podman-cap-drop-all-expanded-no-masked-paths",
+      "description": "Rootless Podman container started with every default capability dropped.",
+      "source": "podman",
+      "security_intent": "Podman-shaped responses must not become false failures or false passes.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/podman/podman-cap-drop-all-expanded-no-masked-paths/inspect.json",
+          "fixtures/podman/podman-cap-drop-all-expanded-no-masked-paths/image.json",
+          "fixtures/podman/podman-cap-drop-all-expanded-no-masked-paths/info.json"
+        ],
+        "collected_at": "2026-01-01T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-RES-001",
+            "status": "pass",
+            "reason": "PidsLimit is 2048, the documented Podman default."
+          },
+          {
+            "id": "AMMIT-FS-002",
+            "status": "unknown",
+            "reason": "No released Podman I checked (5.0 to 6.2.1) returns MaskedPaths, so absence is not evidence."
+          },
+          {
+            "id": "AMMIT-PRIV-001",
+            "status": "pass",
+            "reason": "Privileged is observed false."
+          },
+          {
+            "id": "AMMIT-USER-001",
+            "status": "pass",
+            "reason": "UID 10001 is observed."
+          },
+          {
+            "id": "AMMIT-SECOPT-001",
+            "status": "pass",
+            "reason": "no-new-privileges is observed."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0,
+        "confidence": "high"
+      },
+      "must_not_happen": [
+        "FS-002 fails because a field is missing",
+        "CAP-003 fails solely because the literal string ALL is absent",
+        "The runtime name crun is reported as an observed fact when it was guessed"
+      ],
+      "references": [
+        "https://github.com/containers/podman/blob/v6.2.1/libpod/container_inspect_linux.go",
+        "https://github.com/containers/podman/blob/v6.2.1/libpod/define/container_inspect.go",
+        "https://docs.podman.io/en/latest/markdown/podman-run.1.html"
+      ]
+    },
+    {
+      "id": "docker-engine-config-dir-is-not-a-socket",
+      "description": "A sensitive Docker data directory is not misclassified as a runtime-control socket.",
+      "source": "docker",
+      "snapshot": {
+        "target": {
+          "kind": "docker",
+          "uri": "docker://synthetic-config-dir",
+          "name": "config-dir"
+        },
+        "workload": {
+          "identity": "synthetic-config-dir",
+          "mounts": [
+            {
+              "type": "bind",
+              "source": "/var/lib/docker",
+              "destination": "/var/lib/docker",
+              "read_only": true
+            }
+          ]
+        },
+        "observations": [
+          {
+            "field": "workload.mounts",
+            "state": "observed",
+            "confidence": "definitive",
+            "value": 1
+          }
+        ],
+        "coverage": {},
+        "provenance": {
+          "source": "docker",
+          "collected_at": "2026-01-01T00:00:00Z",
+          "collector": "synthetic"
+        }
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-MOUNT-001",
+            "status": "fail"
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 1
+      }
+    },
+    {
+      "id": "docker-block-device-reaches-host",
+      "description": "A raw host block device creates a host-control attack path.",
+      "source": "docker",
+      "snapshot": {
+        "target": {
+          "kind": "docker",
+          "uri": "docker://synthetic-block-device",
+          "name": "block-device"
+        },
+        "workload": {
+          "identity": "synthetic-block-device",
+          "devices": [
+            {
+              "host_path": "/dev/sda",
+              "container_path": "/dev/sda",
+              "permissions": "rwm"
+            }
+          ]
+        },
+        "observations": [
+          {
+            "field": "workload.devices",
+            "state": "observed",
+            "confidence": "definitive",
+            "value": 1
+          }
+        ],
+        "coverage": {},
+        "provenance": {
+          "source": "docker",
+          "collected_at": "2026-01-01T00:00:00Z",
+          "collector": "synthetic"
+        }
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-DEV-003",
+            "status": "fail"
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 1
+      }
+    },
+    {
+      "id": "docker-info-unavailable-keeps-rules-unknown",
+      "description": "Rules requiring Docker daemon info remain unknown when /info is unavailable.",
+      "source": "docker",
+      "snapshot": {
+        "target": {
+          "kind": "docker",
+          "uri": "docker://synthetic-no-info",
+          "name": "no-info"
+        },
+        "workload": {
+          "identity": "synthetic-no-info",
+          "runtime": "runc"
+        },
+        "observations": [
+          {
+            "field": "workload.runtime",
+            "state": "observed",
+            "confidence": "definitive",
+            "value": "runc"
+          },
+          {
+            "field": "workload.apparmor_profile",
+            "state": "observed",
+            "confidence": "definitive",
+            "value": "docker-default"
+          },
+          {
+            "field": "host.runtime",
+            "state": "unsupported",
+            "confidence": "low",
+            "detail": "Docker /info unavailable"
+          },
+          {
+            "field": "host.security_options",
+            "state": "unsupported",
+            "confidence": "low",
+            "detail": "Docker /info unavailable"
+          }
+        ],
+        "coverage": {},
+        "provenance": {
+          "source": "docker",
+          "collected_at": "2026-01-01T00:00:00Z",
+          "collector": "synthetic"
+        }
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-SECOPT-007",
+            "status": "unknown"
+          },
+          {
+            "id": "AMMIT-RT-001",
+            "status": "unknown"
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0
+      }
+    },
+    {
+      "id": "docker-image-older-than-policy",
+      "description": "An image older than the 180-day policy fails image-age validation.",
+      "source": "docker",
+      "snapshot": {
+        "target": {
+          "kind": "docker",
+          "uri": "docker://synthetic-old-image",
+          "name": "old-image"
+        },
+        "workload": {
+          "identity": "synthetic-old-image",
+          "image_ref": "example/old@sha256:abc",
+          "image_id": "sha256:abc"
+        },
+        "observations": [
+          {
+            "field": "workload.image_ref",
+            "state": "observed",
+            "confidence": "definitive",
+            "value": "example/old@sha256:abc"
+          },
+          {
+            "field": "image.id",
+            "state": "observed",
+            "confidence": "definitive",
+            "value": "sha256:abc"
+          },
+          {
+            "field": "image.created",
+            "state": "observed",
+            "confidence": "definitive",
+            "value": "2024-01-01T00:00:00Z"
+          }
+        ],
+        "coverage": {},
+        "provenance": {
+          "source": "docker",
+          "collected_at": "2026-01-01T00:00:00Z",
+          "collector": "synthetic"
+        },
+        "image": {
+          "id": "sha256:abc",
+          "reference": "example/old@sha256:abc",
+          "repo_digests": [
+            "example/old@sha256:abc"
+          ],
+          "created": "2024-01-01T00:00:00Z"
+        }
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-IMG-003",
+            "status": "fail"
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0
+      }
+    },
+    {
+      "id": "containerd-default-bounding-set-is-not-added",
+      "description": "A CRI bounding set is not confused with explicitly added capabilities.",
+      "source": "containerd",
+      "snapshot": {
+        "target": {
+          "kind": "containerd",
+          "uri": "containerd://synthetic-bounding",
+          "name": "bounding"
+        },
+        "workload": {
+          "identity": "bounding",
+          "capabilities_add": [],
+          "capabilities_drop": []
+        },
+        "observations": [
+          {
+            "field": "workload.capabilities",
+            "state": "observed",
+            "confidence": "definitive",
+            "value": {
+              "bounding": [
+                "CAP_CHOWN"
+              ],
+              "add": [],
+              "drop": []
+            }
+          }
+        ],
+        "coverage": {},
+        "provenance": {
+          "source": "containerd",
+          "collected_at": "2026-01-01T00:00:00Z",
+          "collector": "synthetic"
+        }
+      },
+      "expected": {
+        "findings": [],
+        "absent": [
+          "AMMIT-CAP-002",
+          "AMMIT-CAP-004"
+        ],
+        "coverage": "partial",
+        "attack_paths": 0
+      }
+    },
+    {
+      "id": "oci-created-absent",
+      "description": "An OCI config without created time reports image age as unknown.",
+      "source": "oci",
+      "snapshot": {
+        "target": {
+          "kind": "oci",
+          "uri": "oci://synthetic-no-created",
+          "name": "no-created"
+        },
+        "workload": {
+          "identity": "oci:no-created",
+          "image_ref": "example/no-created:1",
+          "image_id": "sha256:abc"
+        },
+        "observations": [
+          {
+            "field": "image.created",
+            "state": "unsupported",
+            "confidence": "medium",
+            "detail": "created is absent"
+          },
+          {
+            "field": "image.id",
+            "state": "observed",
+            "confidence": "definitive",
+            "value": "sha256:abc"
+          },
+          {
+            "field": "image.reference",
+            "state": "observed",
+            "confidence": "definitive",
+            "value": "example/no-created:1"
+          }
+        ],
+        "coverage": {},
+        "provenance": {
+          "source": "oci",
+          "collected_at": "2026-01-01T00:00:00Z",
+          "collector": "synthetic"
+        },
+        "image": {
+          "id": "sha256:abc",
+          "reference": "example/no-created:1",
+          "repo_digests": []
+        }
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-IMG-003",
+            "status": "unknown"
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0
+      }
+    },
+    {
+      "id": "kubernetes-init-and-ephemeral-image-status",
+      "description": "Init and ephemeral containers use their own image status entries.",
+      "source": "kubernetes",
+      "snapshot": {
+        "target": {
+          "kind": "kubernetes",
+          "uri": "kubernetes://synthetic-init-status",
+          "name": "init-status"
+        },
+        "workload": {
+          "identity": "pod/init",
+          "image_ref": "example/init@sha256:init",
+          "image_id": "sha256:init"
+        },
+        "observations": [
+          {
+            "field": "workload.image_ref",
+            "state": "observed",
+            "confidence": "definitive",
+            "value": "example/init@sha256:init"
+          },
+          {
+            "field": "image.id",
+            "state": "observed",
+            "confidence": "definitive",
+            "value": "sha256:init"
+          }
+        ],
+        "coverage": {},
+        "provenance": {
+          "source": "kubernetes",
+          "collected_at": "2026-01-01T00:00:00Z",
+          "collector": "synthetic"
+        },
+        "image": {
+          "id": "sha256:init",
+          "reference": "example/init@sha256:init",
+          "repo_digests": [
+            "sha256:init"
+          ]
+        }
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-IMG-002",
+            "status": "pass"
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0
+      }
+    },
+    {
+      "id": "kubernetes-pod-level-unconfined-profiles",
+      "description": "Pod-level seccomp and AppArmor Unconfined profiles reach security-option rules.",
+      "source": "kubernetes",
+      "snapshot": {
+        "target": {
+          "kind": "kubernetes",
+          "uri": "kubernetes://synthetic-unconfined",
+          "name": "unconfined"
+        },
+        "workload": {
+          "identity": "pod/app",
+          "security_options": [
+            "seccomp=unconfined",
+            "apparmor=unconfined"
+          ]
+        },
+        "observations": [
+          {
+            "field": "workload.security_options",
+            "state": "observed",
+            "confidence": "definitive",
+            "value": [
+              "seccomp=unconfined",
+              "apparmor=unconfined"
+            ]
+          }
+        ],
+        "coverage": {},
+        "provenance": {
+          "source": "kubernetes",
+          "collected_at": "2026-01-01T00:00:00Z",
+          "collector": "synthetic"
+        }
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-SECOPT-002",
+            "status": "fail"
+          },
+          {
+            "id": "AMMIT-SECOPT-003",
+            "status": "fail"
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0
+      }
+    },
+    {
+      "id": "podman-rootless-privileged-impact",
+      "description": "A rootless Podman privileged container still creates a bounded host-impact path.",
+      "source": "podman",
+      "snapshot": {
+        "target": {
+          "kind": "podman",
+          "uri": "podman://synthetic-rootless-privileged",
+          "name": "rootless-privileged"
+        },
+        "workload": {
+          "identity": "rootless",
+          "privileged": true
+        },
+        "observations": [
+          {
+            "field": "workload.privileged",
+            "state": "observed",
+            "confidence": "definitive",
+            "value": true
+          }
+        ],
+        "coverage": {},
+        "provenance": {
+          "source": "podman",
+          "collected_at": "2026-01-01T00:00:00Z",
+          "collector": "synthetic"
+        },
+        "host": {
+          "rootless": true,
+          "runtime": "podman"
+        }
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-PRIV-001",
+            "status": "fail"
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 1
+      }
+    },
+    {
+      "id": "oci-multiplatform-users-disagree",
+      "description": "An ambiguous multi-platform OCI index cannot silently hide one platform behind another.",
+      "source": "oci",
+      "security_intent": "Require an explicit platform selector when runnable manifests disagree.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/oci/oci-multiplatform-users-disagree/oci-layout",
+          "fixtures/oci/oci-multiplatform-users-disagree/index.json"
+        ],
+        "collected_at": "2026-01-01T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-USER-001",
+            "status": "unknown"
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0
+      },
+      "must_not_happen": [
+        "The first manifest silently decides the effective user"
+      ]
     }
   ]
 }

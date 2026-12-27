@@ -66,10 +66,18 @@ type Workload struct {
 	CapabilitiesAdd  []string           `json:"capabilities_add,omitempty"`
 	CapabilitiesDrop []string           `json:"capabilities_drop,omitempty"`
 	SecurityOptions  []string           `json:"security_options,omitempty"`
+	AppArmorProfile  string             `json:"apparmor_profile,omitempty"`
 	Namespaces       map[string]string  `json:"namespaces,omitempty"`
 	Mounts           []Mount            `json:"mounts,omitempty"`
+	MaskedPaths      []string           `json:"masked_paths,omitempty"`
+	ReadonlyPaths    []string           `json:"readonly_paths,omitempty"`
 	Devices          []Device           `json:"devices,omitempty"`
 	Ports            []Port             `json:"ports,omitempty"`
+	ExtraHosts       []string           `json:"extra_hosts,omitempty"`
+	PublishAllPorts  bool               `json:"publish_all_ports"`
+	LogDriver        string             `json:"log_driver,omitempty"`
+	Sysctls          map[string]string  `json:"sysctls,omitempty"`
+	OOMKillDisable   *bool              `json:"oom_kill_disable,omitempty"`
 	Environment      []EnvironmentValue `json:"environment,omitempty"`
 	Resources        ResourceLimits     `json:"resources,omitempty"`
 }

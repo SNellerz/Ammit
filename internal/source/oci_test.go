@@ -137,6 +137,96 @@ func TestOCICollectorRejectsLayoutSymlinkEscape(t *testing.T) {
 	}
 }
 
+func TestOCICollectorSkipsArtifactAndUnknownPlatformDescriptors(t *testing.T) {
+	attestation := ociDescriptor{
+		MediaType: "application/vnd.oci.image.manifest.v1+json",
+		Digest:    "sha256:attestation",
+		Annotations: map[string]string{
+			"vnd.docker.reference.type": "attestation-manifest",
+		},
+	}
+	unknown := ociDescriptor{
+		MediaType: "application/vnd.oci.image.manifest.v1+json",
+		Digest:    "sha256:unknown",
+	}
+	unknown.Platform.OS = "unknown"
+	unknown.Platform.Architecture = "unknown"
+	artifact := ociDescriptor{
+		MediaType:    "application/vnd.oci.image.manifest.v1+json",
+		ArtifactType: "application/vnd.example.sbom",
+		Digest:       "sha256:artifact",
+	}
+	image := ociDescriptor{
+		MediaType: "application/vnd.oci.image.manifest.v1+json",
+		Digest:    "sha256:image",
+	}
+	image.Platform.OS = "linux"
+	image.Platform.Architecture = "amd64"
+
+	if got := firstImageManifest([]ociDescriptor{attestation, unknown, artifact, image}); got.Digest != image.Digest {
+		t.Fatalf("selected descriptor = %q, want %q", got.Digest, image.Digest)
+	}
+}
+
+func TestOCICollectorTreatsAbsentCreatedAsUnknown(t *testing.T) {
+	root := writeOCILayout(t, ociTestConfig{
+		Architecture: "amd64", OS: "linux", User: "10001",
+	})
+	collector := &OCICollector{}
+	targets, err := collector.Resolve(t.Context(), root, ResolveOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := collector.Collect(t.Context(), targets[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, observation := range snap.Observations {
+		if observation.Field == "image.created" {
+			if observation.State != snapshot.ObservationUnsupported {
+				t.Fatalf("created observation = %s, want unsupported", observation.State)
+			}
+			return
+		}
+	}
+	t.Fatal("image.created observation missing")
+}
+
+func TestOCICollectorRequiresPlatformForAmbiguousIndex(t *testing.T) {
+	root := t.TempDir()
+	manifests := []ociDescriptor{
+		{MediaType: "application/vnd.oci.image.manifest.v1+json", Digest: "sha256:amd64"},
+		{MediaType: "application/vnd.oci.image.manifest.v1+json", Digest: "sha256:arm64"},
+	}
+	manifests[0].Platform.OS, manifests[0].Platform.Architecture = "linux", "amd64"
+	manifests[1].Platform.OS, manifests[1].Platform.Architecture = "linux", "arm64"
+	index, err := json.Marshal(ociIndex{Manifests: manifests})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "index.json"), index, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	collector := &OCICollector{}
+	targets, err := collector.Resolve(t.Context(), root, ResolveOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := collector.Collect(t.Context(), targets[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := findObservation(t, snap.Observations, "workload.user")
+	if user.State != snapshot.ObservationUnsupported {
+		t.Fatalf("user observation = %s, want unsupported", user.State)
+	}
+
+	selected, ambiguous := selectImageManifest(manifests, "linux/arm64")
+	if ambiguous || selected.Digest != "sha256:arm64" {
+		t.Fatalf("selected = %+v, ambiguous = %v", selected, ambiguous)
+	}
+}
+
 type ociTestConfig struct {
 	Created      string
 	Architecture string
@@ -151,14 +241,18 @@ func writeOCILayout(t *testing.T, config ociTestConfig) string {
 	if err := os.MkdirAll(filepath.Join(root, "blobs", "sha256"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	configData, err := json.Marshal(map[string]any{
-		"created": config.Created, "architecture": config.Architecture, "os": config.OS,
+	configObject := map[string]any{
+		"architecture": config.Architecture, "os": config.OS,
 		"config": map[string]any{
 			"User": config.User, "Env": config.Env, "Labels": map[string]string{"test": "oci"},
 		},
 		"rootfs":  map[string]any{"type": "layers", "diff_ids": []string{}},
 		"history": []any{},
-	})
+	}
+	if config.Created != "" {
+		configObject["created"] = config.Created
+	}
+	configData, err := json.Marshal(configObject)
 	if err != nil {
 		t.Fatal(err)
 	}

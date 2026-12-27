@@ -56,7 +56,9 @@ capabilities explicitly.
 Remediation planning and verification are read-only. A plan describes source
 specific configuration changes and verification steps but does not apply them.
 `verify-remediation` distinguishes remediated, still active, not verifiable,
-target changed, and error outcomes. Baselines use canonical fingerprints and
+target changed, and error outcomes. It ignores severity display filters, and
+reports not verifiable when it cannot show that a missing finding was checked,
+such as a CVE when no image scan ran. Baselines use canonical fingerprints and
 are not treated as a suppression or acceptance mechanism.
 
 ## Standards and conformance

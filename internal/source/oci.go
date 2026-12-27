@@ -37,20 +37,22 @@ type ociIndex struct {
 }
 
 type ociDescriptor struct {
-	MediaType   string            `json:"mediaType"`
-	Digest      string            `json:"digest"`
-	Size        int64             `json:"size"`
-	Annotations map[string]string `json:"annotations,omitempty"`
-	Platform    struct {
+	MediaType    string            `json:"mediaType"`
+	ArtifactType string            `json:"artifactType,omitempty"`
+	Digest       string            `json:"digest"`
+	Size         int64             `json:"size"`
+	Annotations  map[string]string `json:"annotations,omitempty"`
+	Platform     struct {
 		Architecture string `json:"architecture"`
 		OS           string `json:"os"`
 	} `json:"platform,omitempty"`
 }
 
 type ociManifest struct {
-	Config      ociDescriptor     `json:"config"`
-	Layers      []ociDescriptor   `json:"layers"`
-	Annotations map[string]string `json:"annotations,omitempty"`
+	ArtifactType string            `json:"artifactType,omitempty"`
+	Config       ociDescriptor     `json:"config"`
+	Layers       []ociDescriptor   `json:"layers"`
+	Annotations  map[string]string `json:"annotations,omitempty"`
 }
 
 type ociImageConfig struct {
@@ -69,7 +71,7 @@ type ociImageConfig struct {
 
 func (c *OCICollector) Kind() snapshot.SourceKind { return snapshot.SourceOCI }
 
-func (c *OCICollector) Resolve(_ context.Context, target string, _ ResolveOptions) ([]snapshot.TargetRef, error) {
+func (c *OCICollector) Resolve(_ context.Context, target string, opts ResolveOptions) ([]snapshot.TargetRef, error) {
 	path, archive, err := parseOCITarget(target)
 	if err != nil {
 		return nil, err
@@ -97,6 +99,7 @@ func (c *OCICollector) Resolve(_ context.Context, target string, _ ResolveOption
 	}
 	return []snapshot.TargetRef{{
 		Kind: snapshot.SourceOCI, URI: uri, Name: filepath.Base(absolute),
+		Selector: opts.Selector,
 	}}, nil
 }
 
@@ -161,7 +164,13 @@ func (c *OCICollector) Collect(_ context.Context, target snapshot.TargetRef) (sn
 	if len(index.Manifests) == 0 {
 		return snapshot.Snapshot{}, errors.New("OCI index contains no manifests")
 	}
-	descriptor := firstImageManifest(index.Manifests)
+	descriptor, ambiguous := selectImageManifest(index.Manifests, target.Selector)
+	if ambiguous {
+		return c.ambiguousPlatformSnapshot(target, index.Manifests, time.Now().UTC()), nil
+	}
+	if descriptor.Digest == "" {
+		return snapshot.Snapshot{}, errors.New("OCI index contains no runnable image manifests")
+	}
 	manifestData, err := readBlob(readFile, descriptor.Digest, descriptor.Size)
 	if err != nil {
 		return snapshot.Snapshot{}, fmt.Errorf("read OCI manifest: %w", err)
@@ -174,7 +183,13 @@ func (c *OCICollector) Collect(_ context.Context, target snapshot.TargetRef) (sn
 		if len(nested.Manifests) == 0 {
 			return snapshot.Snapshot{}, errors.New("nested OCI index contains no manifests")
 		}
-		descriptor = firstImageManifest(nested.Manifests)
+		descriptor, ambiguous = selectImageManifest(nested.Manifests, target.Selector)
+		if ambiguous {
+			return c.ambiguousPlatformSnapshot(target, nested.Manifests, time.Now().UTC()), nil
+		}
+		if descriptor.Digest == "" {
+			return snapshot.Snapshot{}, errors.New("nested OCI index contains no runnable image manifests")
+		}
 		manifestData, err = readBlob(readFile, descriptor.Digest, descriptor.Size)
 		if err != nil {
 			return snapshot.Snapshot{}, fmt.Errorf("read nested OCI manifest: %w", err)
@@ -233,7 +248,6 @@ func (c *OCICollector) snapshot(target snapshot.TargetRef, reference string, des
 		observed("workload.environment", len(config.Config.Env), "OCI config"),
 		observed("image.id", descriptor.Digest, "OCI manifest"),
 		observed("image.reference", reference, "OCI index"),
-		observed("image.created", config.Created, "OCI config"),
 		observed("image.user", config.Config.User, "OCI config"),
 		observed("workload.ports", len(ports), "OCI config"),
 		unsupportedOCI("workload.runtime"),
@@ -246,6 +260,9 @@ func (c *OCICollector) snapshot(target snapshot.TargetRef, reference string, des
 		unsupportedOCI("workload.devices"),
 		unsupportedOCI("workload.namespaces"),
 		unsupportedOCI("workload.resources"),
+		unsupportedOCI("workload.resources.pids"),
+		unsupportedOCI("workload.resources.memory"),
+		unsupportedOCI("workload.resources.oom_kill"),
 		unsupportedOCI("workload.publish_all_ports"),
 		unsupportedOCI("workload.extra_hosts"),
 		unsupportedOCI("workload.log_driver"),
@@ -262,6 +279,7 @@ func (c *OCICollector) snapshot(target snapshot.TargetRef, reference string, des
 		unsupportedOCI("host.insecure_registries"),
 		unsupportedOCI("host.swarm_state"),
 	}
+	observations = append(observations, ociCreatedObservation(config.Created))
 	image := &snapshot.Image{
 		ID: descriptor.Digest, Reference: reference, RepoDigests: []string{reference + "@" + descriptor.Digest},
 		Created: config.Created, Architecture: config.Architecture, OS: config.OS,
@@ -280,18 +298,126 @@ func (c *OCICollector) snapshot(target snapshot.TargetRef, reference string, des
 func unsupportedOCI(field string) snapshot.Observation {
 	return snapshot.Observation{
 		Field: field, State: snapshot.ObservationNotApplicable,
-		Confidence: snapshot.ConfidenceDefinitive, Source: "OCI image",
+		Confidence: snapshot.ConfidenceMedium, Source: "OCI image",
 		Detail: "runtime setting is not present in an OCI image",
 	}
 }
 
+func ociCreatedObservation(created string) snapshot.Observation {
+	if strings.TrimSpace(created) == "" {
+		return snapshot.Observation{
+			Field: "image.created", State: snapshot.ObservationUnsupported,
+			Confidence: snapshot.ConfidenceMedium, Source: "OCI config",
+			Detail: "created is absent from the OCI image config",
+		}
+	}
+	return observed("image.created", created, "OCI config")
+}
+
 func firstImageManifest(manifests []ociDescriptor) ociDescriptor {
 	for _, descriptor := range manifests {
-		if isOCIImageManifest(descriptor.MediaType) || isOCIIndex(descriptor.MediaType) {
+		if (isOCIImageManifest(descriptor.MediaType) || isOCIIndex(descriptor.MediaType)) &&
+			isRunnableOCIDescriptor(descriptor) {
 			return descriptor
 		}
 	}
-	return manifests[0]
+	return ociDescriptor{}
+}
+
+func selectImageManifest(manifests []ociDescriptor, selector string) (ociDescriptor, bool) {
+	selector = strings.ToLower(strings.TrimSpace(selector))
+	candidates := make([]ociDescriptor, 0, len(manifests))
+	for _, descriptor := range manifests {
+		if (isOCIImageManifest(descriptor.MediaType) || isOCIIndex(descriptor.MediaType)) &&
+			isRunnableOCIDescriptor(descriptor) {
+			candidates = append(candidates, descriptor)
+		}
+	}
+	if selector != "" {
+		for _, descriptor := range candidates {
+			platform := strings.ToLower(strings.TrimSpace(descriptor.Platform.OS + "/" + descriptor.Platform.Architecture))
+			architecture := strings.ToLower(strings.TrimSpace(descriptor.Platform.Architecture))
+			if selector == platform || selector == architecture {
+				return descriptor, false
+			}
+		}
+		return ociDescriptor{}, false
+	}
+	switch len(candidates) {
+	case 0:
+		return ociDescriptor{}, false
+	case 1:
+		return candidates[0], false
+	default:
+		return ociDescriptor{}, true
+	}
+}
+
+func (c *OCICollector) ambiguousPlatformSnapshot(target snapshot.TargetRef, manifests []ociDescriptor, collectedAt time.Time) snapshot.Snapshot {
+	platforms := make([]string, 0, len(manifests))
+	for _, descriptor := range manifests {
+		if !isRunnableOCIDescriptor(descriptor) {
+			continue
+		}
+		platforms = append(platforms, descriptor.Platform.OS+"/"+descriptor.Platform.Architecture)
+	}
+	sort.Strings(platforms)
+	observations := []snapshot.Observation{
+		observed("workload.identity", target.URI, "OCI index"),
+		observed("workload.image_ref", target.Name, "OCI index"),
+		{
+			Field: "workload.user", State: snapshot.ObservationUnsupported,
+			Value: platforms, Source: "OCI index", Confidence: snapshot.ConfidenceMedium,
+			Detail: "multiple image platforms are present; select one with --selector os/architecture",
+		},
+		{
+			Field: "image.id", State: snapshot.ObservationUnsupported,
+			Value: platforms, Source: "OCI index", Confidence: snapshot.ConfidenceMedium,
+			Detail: "no image platform was selected",
+		},
+		{
+			Field: "image.user", State: snapshot.ObservationUnsupported,
+			Value: platforms, Source: "OCI index", Confidence: snapshot.ConfidenceMedium,
+			Detail: "no image platform was selected",
+		},
+		unsupportedOCI("image.created"),
+		unsupportedOCI("workload.privileged"),
+		unsupportedOCI("workload.capabilities"),
+		unsupportedOCI("workload.security_options"),
+		unsupportedOCI("workload.readonly_rootfs"),
+		unsupportedOCI("workload.mounts"),
+		unsupportedOCI("workload.devices"),
+		unsupportedOCI("workload.namespaces"),
+		unsupportedOCI("workload.resources"),
+		unsupportedOCI("workload.resources.pids"),
+		unsupportedOCI("workload.resources.memory"),
+		unsupportedOCI("workload.resources.oom_kill"),
+		unsupportedOCI("workload.environment"),
+		unsupportedOCI("workload.ports"),
+	}
+	return snapshot.Snapshot{
+		Target: target,
+		Workload: &snapshot.Workload{
+			Identity: target.URI, ImageRef: target.Name,
+		},
+		Observations: observations, Coverage: snapshot.BuildCoverage(observations),
+		Provenance: snapshot.Provenance{
+			Source: snapshot.SourceOCI, CollectedAt: collectedAt,
+			Collector: "oci-stdlib", AmmitVersion: c.AmmitVersion, RulesetVersion: c.Ruleset,
+		},
+	}
+}
+
+func isRunnableOCIDescriptor(descriptor ociDescriptor) bool {
+	if descriptor.ArtifactType != "" {
+		return false
+	}
+	if descriptor.Annotations["vnd.docker.reference.type"] == "attestation-manifest" {
+		return false
+	}
+	platformOS := strings.ToLower(strings.TrimSpace(descriptor.Platform.OS))
+	platformArchitecture := strings.ToLower(strings.TrimSpace(descriptor.Platform.Architecture))
+	return platformOS != "unknown" || platformArchitecture != "unknown"
 }
 
 func isOCIImageManifest(mediaType string) bool {

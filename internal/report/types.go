@@ -225,11 +225,14 @@ type AuditReport struct {
 	Provenance  ScanProvenance      `json:"provenance"`
 	Policy      *PolicyReport       `json:"policy,omitempty"`
 	Findings    []FindingRow        `json:"findings"`
-	Summary     map[string]int      `json:"summary"`
-	CVEStatus   string              `json:"cve_status,omitempty"`
-	CVEError    string              `json:"cve_error,omitempty"`
-	AttackPaths []attackpath.Path   `json:"attack_paths,omitempty"`
-	Diff        any                 `json:"diff,omitempty"`
+	// AllFindings is Findings before the display-only severity filter, so that
+	// baselines do not mistake a hidden finding for a fixed one.
+	AllFindings []FindingRow      `json:"-"`
+	Summary     map[string]int    `json:"summary"`
+	CVEStatus   string            `json:"cve_status,omitempty"`
+	CVEError    string            `json:"cve_error,omitempty"`
+	AttackPaths []attackpath.Path `json:"attack_paths,omitempty"`
+	Diff        any               `json:"diff,omitempty"`
 }
 
 type AuditAllReport struct {

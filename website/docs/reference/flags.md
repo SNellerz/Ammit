@@ -36,7 +36,7 @@ ammit --cve scan api
 | `--trivy-timeout <duration>` | Set the Trivy subprocess timeout |
 | `--trivy-offline` | Disable database updates and use offline mode |
 | `--trivy-severity <list>` | Filter Trivy severities |
-| `--timeout <duration>` | Set the Docker API request timeout |
+| `--timeout <duration>` | Set the runtime API and helper CLI timeout |
 | `--image-max-age <duration>` | Set the maximum accepted image age |
 | `--baseline <path>` | Compare a single audit with a saved baseline |
 | `--save-baseline <path>` | Save the current single-target audit as a baseline |

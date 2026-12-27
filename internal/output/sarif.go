@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"net/url"
 	"sort"
 
 	"github.com/SNellerz/Ammit/internal/scan"
@@ -58,7 +59,21 @@ type sarifResult struct {
 }
 
 type sarifLocation struct {
+	PhysicalLocation physicalLocation  `json:"physicalLocation"`
 	LogicalLocations []logicalLocation `json:"logicalLocations,omitempty"`
+}
+
+type physicalLocation struct {
+	ArtifactLocation artifactLocation `json:"artifactLocation"`
+	Region           region           `json:"region"`
+}
+
+type artifactLocation struct {
+	URI string `json:"uri"`
+}
+
+type region struct {
+	StartLine int `json:"startLine"`
 }
 
 type logicalLocation struct {
@@ -73,7 +88,10 @@ type sarifText struct {
 
 // SARIFTarget groups findings that belong to one logical scan location.
 type SARIFTarget struct {
-	Name     string
+	Name string
+	// URI is the repository-relative file the target was read from. It is left
+	// empty for runtime targets, which get a placeholder path.
+	URI      string
 	Findings []scan.Finding
 }
 
@@ -83,12 +101,9 @@ func WriteSARIF(w io.Writer, version, target string, findings []scan.Finding) er
 	return WriteSARIFTargets(w, version, []SARIFTarget{{Name: target, Findings: findings}})
 }
 
-// WriteSARIFTargets writes one SARIF run per logical container. This keeps
-// host-wide scan locations and fingerprints attributable to the right target.
+// WriteSARIFTargets writes a single SARIF run covering every target, ordered by
+// name. GitHub code scanning rejects several runs of one tool in a file.
 func WriteSARIFTargets(w io.Writer, version string, targets []SARIFTarget) error {
-	if len(targets) == 0 {
-		targets = []SARIFTarget{{}}
-	}
 	rulesByID := make(map[string]sarifRule)
 	for _, rule := range scan.Rules() {
 		rulesByID[rule.ID] = sarifRule{
@@ -104,13 +119,14 @@ func WriteSARIFTargets(w io.Writer, version string, targets []SARIFTarget) error
 		}
 	}
 
-	resultsByTarget := make(map[string][]sarifResult)
-	targetNames := make([]string, 0, len(targets))
-	for _, target := range targets {
-		targetNames = append(targetNames, target.Name)
-		results := make([]sarifResult, 0, len(target.Findings))
+	ordered := append([]SARIFTarget(nil), targets...)
+	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].Name < ordered[j].Name })
+	results := []sarifResult{}
+	for _, target := range ordered {
 		for _, finding := range target.Findings {
-			if finding.Status == scan.StatusSuppressed || finding.Status == scan.StatusPass {
+			// An unknown is missing evidence, not a detected problem.
+			switch finding.Status {
+			case scan.StatusSuppressed, scan.StatusPass, scan.StatusUnknown:
 				continue
 			}
 			if _, ok := rulesByID[finding.ID]; !ok {
@@ -134,27 +150,31 @@ func WriteSARIFTargets(w io.Writer, version string, targets []SARIFTarget) error
 				Level:   sarifLevel(finding.Severity),
 				Message: sarifText{Text: finding.Detail},
 			}
+			location := sarifLocation{PhysicalLocation: physicalLocation{
+				ArtifactLocation: artifactLocation{URI: targetURI(target)},
+				Region:           region{StartLine: 1},
+			}}
 			if target.Name != "" {
-				result.Locations = []sarifLocation{{LogicalLocations: []logicalLocation{{
+				location.LogicalLocations = []logicalLocation{{
 					Name: target.Name, FullyQualifiedName: target.Name, Kind: "container",
-				}}}}
+				}}
 			}
+			result.Locations = []sarifLocation{location}
 			payload := struct {
 				ID       string         `json:"id"`
 				Evidence map[string]any `json:"evidence,omitempty"`
 			}{ID: finding.ID, Evidence: finding.Evidence}
 			encoded, _ := json.Marshal(payload)
 			sum := sha256.Sum256(encoded)
-			result.PartialFingerprints = map[string]string{"ammit/v1": hex.EncodeToString(sum[:])}
+			fingerprint := hex.EncodeToString(sum[:])
+			// GitHub tracks alerts by primaryLocationLineHash, and every result
+			// for a target shares line 1.
+			result.PartialFingerprints = map[string]string{
+				"ammit/v1": fingerprint, "primaryLocationLineHash": fingerprint,
+			}
 			results = append(results, result)
 		}
-		combined := resultsByTarget[target.Name]
-		if combined == nil {
-			combined = []sarifResult{}
-		}
-		resultsByTarget[target.Name] = append(combined, results...)
 	}
-	sort.Strings(targetNames)
 
 	ruleIDs := make([]string, 0, len(rulesByID))
 	for id := range rulesByID {
@@ -166,29 +186,30 @@ func WriteSARIFTargets(w io.Writer, version string, targets []SARIFTarget) error
 		rules = append(rules, rulesByID[id])
 	}
 
-	runs := make([]sarifRun, 0, len(targetNames))
-	seenTargets := map[string]bool{}
-	for _, name := range targetNames {
-		if seenTargets[name] {
-			continue
-		}
-		seenTargets[name] = true
-		runs = append(runs, sarifRun{
-			Tool: sarifTool{Driver: sarifDriver{
-				Name: "ammit", InformationURI: "https://github.com/SNellerz/Ammit",
-				Rules: rules, SemanticVersion: version,
-			}},
-			Results: resultsByTarget[name],
-		})
-	}
-
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
 	return enc.Encode(sarifLog{
 		Version: "2.1.0",
 		Schema:  sarifSchema,
-		Runs:    runs,
+		Runs: []sarifRun{{
+			Tool: sarifTool{Driver: sarifDriver{
+				Name: "ammit", InformationURI: "https://github.com/SNellerz/Ammit",
+				Rules: rules, SemanticVersion: version,
+			}},
+			Results: results,
+		}},
 	})
+}
+
+func targetURI(target SARIFTarget) string {
+	if target.URI != "" {
+		return target.URI
+	}
+	name := target.Name
+	if name == "" {
+		name = "target"
+	}
+	return (&url.URL{Path: "ammit/" + name}).EscapedPath()
 }
 
 func sarifLevel(severity scan.Severity) string {

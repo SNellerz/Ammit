@@ -1,0 +1,79 @@
+{
+ "info": {
+  "sandboxID": "5b00000000000000000000000000000000000000000000000000000000000000",
+  "pid": 4242,
+  "runtimeType": "io.containerd.runc.v2",
+  "runtimeSpec": {
+   "ociVersion": "1.2.0",
+   "process": {
+    "user": {
+     "uid": 10001,
+     "gid": 10001
+    },
+    "args": [
+     "/app"
+    ],
+    "env": [
+     "MODE=synthetic"
+    ],
+    "cwd": "/",
+    "noNewPrivileges": true,
+    "capabilities": {}
+   },
+   "root": {
+    "path": "rootfs",
+    "readonly": true
+   },
+   "mounts": [
+    {
+     "destination": "/proc",
+     "type": "proc",
+     "source": "proc",
+     "options": [
+      "nosuid",
+      "noexec",
+      "nodev"
+     ]
+    }
+   ],
+   "linux": {
+    "namespaces": [
+     {
+      "type": "ipc",
+      "path": "/proc/4200/ns/ipc"
+     },
+     {
+      "type": "uts",
+      "path": "/proc/4200/ns/uts"
+     },
+     {
+      "type": "mount"
+     },
+     {
+      "type": "cgroup"
+     }
+    ],
+    "maskedPaths": [
+     "/proc/kcore"
+    ],
+    "readonlyPaths": [
+     "/proc/sys"
+    ]
+   }
+  }
+ },
+ "status": {
+  "id": "c0b2000000000000000000000000000000000000000000000000000000000000",
+  "metadata": {
+   "attempt": 0,
+   "name": "hostns"
+  },
+  "image": {
+   "image": "synthetic/hostns@sha256:964ac9fcd74c58df2684d70444da3f8c696afefa9aa083cf05e1a82a94326c6e"
+  },
+  "imageRef": "synthetic/hostns@sha256:964ac9fcd74c58df2684d70444da3f8c696afefa9aa083cf05e1a82a94326c6e",
+  "state": "CONTAINER_RUNNING",
+  "createdAt": "2026-01-01T00:00:00Z",
+  "labels": {}
+ }
+}

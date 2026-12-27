@@ -58,10 +58,10 @@ type Graph struct {
 }
 
 func Build(snap snapshot.Snapshot, findings []scan.Finding) Graph {
-	active := make(map[string]scan.Finding)
+	active := make(map[string][]scan.Finding)
 	for _, finding := range findings {
 		if finding.Status == scan.StatusFail || finding.Status == scan.StatusError {
-			active[finding.ID] = finding
+			active[finding.ID] = append(active[finding.ID], finding)
 		}
 	}
 	edges := []Edge{}
@@ -87,10 +87,11 @@ func Build(snap snapshot.Snapshot, findings []scan.Finding) Graph {
 		add("kernel-capability", NodePrimitive, "dangerous Linux capability", matchingIDs(active, "AMMIT-CAP-001", "AMMIT-CAP-002")...)
 		edge("workload", "kernel-capability", matchingFirst(active, "AMMIT-CAP-001", "AMMIT-CAP-002"), "dangerous capability permits sensitive kernel operations", snap.Confidence())
 	}
-	if hasRule(active, "AMMIT-MOUNT-001") || hasRule(active, "AMMIT-DEV-001") {
-		ids := matchingIDs(active, "AMMIT-MOUNT-001", "AMMIT-DEV-001")
+	if hasRule(active, "AMMIT-MOUNT-001") || hasRule(active, "AMMIT-DEV-001") ||
+		hasRule(active, "AMMIT-DEV-002") || hasRule(active, "AMMIT-DEV-003") {
+		ids := matchingIDs(active, "AMMIT-MOUNT-001", "AMMIT-DEV-001", "AMMIT-DEV-002", "AMMIT-DEV-003")
 		add("host-object", NodeExposure, "sensitive host object exposed", ids...)
-		edge("workload", "host-object", matchingFirst(active, "AMMIT-MOUNT-001", "AMMIT-DEV-001"), "host filesystem or device is reachable from workload", snap.Confidence())
+		edge("workload", "host-object", matchingFirst(active, "AMMIT-MOUNT-001", "AMMIT-DEV-001", "AMMIT-DEV-002", "AMMIT-DEV-003"), "host filesystem or device is reachable from workload", snap.Confidence())
 	}
 	if hasRule(active, "AMMIT-NET-001") || hasRule(active, "AMMIT-NET-002") {
 		ids := matchingIDs(active, "AMMIT-NET-001", "AMMIT-NET-002")
@@ -140,7 +141,7 @@ func nodePresent(nodes []Node, id string) bool {
 	return false
 }
 
-func hasRule(findings map[string]scan.Finding, ids ...string) bool {
+func hasRule(findings map[string][]scan.Finding, ids ...string) bool {
 	for _, id := range ids {
 		if _, ok := findings[id]; ok {
 			return true
@@ -149,7 +150,7 @@ func hasRule(findings map[string]scan.Finding, ids ...string) bool {
 	return false
 }
 
-func matchingIDs(findings map[string]scan.Finding, ids ...string) []string {
+func matchingIDs(findings map[string][]scan.Finding, ids ...string) []string {
 	out := make([]string, 0, len(ids))
 	for _, id := range ids {
 		if _, ok := findings[id]; ok {
@@ -159,7 +160,7 @@ func matchingIDs(findings map[string]scan.Finding, ids ...string) []string {
 	return out
 }
 
-func matchingFirst(findings map[string]scan.Finding, ids ...string) string {
+func matchingFirst(findings map[string][]scan.Finding, ids ...string) string {
 	values := matchingIDs(findings, ids...)
 	if len(values) > 0 {
 		return values[0]
@@ -167,13 +168,26 @@ func matchingFirst(findings map[string]scan.Finding, ids ...string) string {
 	return ""
 }
 
-func hasSensitiveSocket(findings map[string]scan.Finding) bool {
-	finding, ok := findings["AMMIT-MOUNT-001"]
-	if !ok {
+func hasSensitiveSocket(findings map[string][]scan.Finding) bool {
+	for _, finding := range findings["AMMIT-MOUNT-001"] {
+		value, _ := finding.Evidence["source"].(string)
+		if isRuntimeSocket(value) {
+			return true
+		}
+	}
+	return false
+}
+
+func isRuntimeSocket(path string) bool {
+	switch strings.TrimSpace(path) {
+	case "/var/run/docker.sock", "/run/docker.sock",
+		"/var/run/containerd/containerd.sock", "/run/containerd/containerd.sock",
+		"/var/run/podman/podman.sock", "/run/podman/podman.sock",
+		"/var/run/crio/crio.sock", "/run/crio/crio.sock":
+		return true
+	default:
 		return false
 	}
-	value, _ := finding.Evidence["source"].(string)
-	return strings.Contains(value, ".sock") || strings.Contains(value, "containerd") || strings.Contains(value, "docker")
 }
 
 func edgeFromAny(edges []Edge, nodes []Node, sources []string, target, detail string, confidence snapshot.Confidence) []Edge {

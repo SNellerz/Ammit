@@ -37,10 +37,20 @@ The server exposes 14 read-only tools: `list`, `get-config`, `scan-container`,
 Both `audit` and `coverage` accept an optional `source` argument. Set it to
 `oci` with a layout directory or archive path, to `podman` to use the Podman
 API configured by `CONTAINER_HOST`, or to `compose` with an optional
-`selector` service name. Use `containerd` with an optional CRI `endpoint` to
-audit through read-only `crictl`.
+`selector` service name. Use `containerd` to audit through read-only `crictl`.
 Kubernetes audits use `source: "kubernetes"` with optional `namespace`,
-`context`, `selector`, and `kubeconfig` arguments.
+`context`, and `selector` arguments.
+
+Tool calls cannot choose a kubeconfig or CRI endpoint, because a kubeconfig can
+run commands. Set them when the server starts:
+
+```json
+{
+  "command": "ammit",
+  "args": ["mcp", "--kubeconfig", "/path/to/kubeconfig", "--cri-endpoint", "unix:///run/containerd/containerd.sock"]
+}
+```
+
 The `attack-paths` tool accepts the same target/source arguments as `audit`
 and returns a bounded graph path with stable IDs, confidence, severity, and
 supporting rule IDs.
@@ -62,4 +72,5 @@ resources. Use stable `AMMIT-<AREA>-<NNN>` identifiers in agent workflows.
 
 `get-config` applies the normal
 [environment masking controls](../reference/environment), including strict
-masking and allow/deny lists.
+masking and allow/deny lists. Masking is a heuristic, so treat the result as
+sensitive.

@@ -7,6 +7,7 @@ package docker
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,12 +24,20 @@ import (
 	"time"
 )
 
+// The API version range Ammit speaks. The daemon's version is adopted up to the
+// maximum; the fallback applies when the daemon does not report one.
+const (
+	maxAPIVersion      = "v1.52"
+	fallbackAPIVersion = "v1.44"
+)
+
 // Client is a thin wrapper around an *http.Client wired to the Docker socket.
 type Client struct {
-	http    *http.Client
-	host    string // the scheme://host portion used to build URLs
-	version string // pinned API version, e.g. "v1.43"
-	mu      sync.Mutex
+	http       *http.Client
+	host       string // the scheme://host portion used to build URLs
+	version    string // pinned API version, e.g. "v1.44"
+	negotiated bool
+	mu         sync.Mutex
 }
 
 // APIVersion returns the API version currently used by this client.
@@ -108,15 +118,79 @@ func New(host string, opts ...Option) (*Client, error) {
 		return nil, fmt.Errorf("unsupported DOCKER_HOST scheme: %q", host)
 	}
 
+	if strings.HasPrefix(baseHost, "https://") {
+		if err := configureTLS(transport.TLSClientConfig); err != nil {
+			return nil, err
+		}
+	}
+
 	return &Client{
 		http:    &http.Client{Transport: transport, Timeout: options.timeout},
 		host:    baseHost,
-		version: "v1.43",
+		version: fallbackAPIVersion,
 	}, nil
 }
 
-// get performs a GET against the API and decodes the JSON body into out.
+// configureTLS loads the files the Docker CLI uses for a TLS daemon: ca.pem,
+// cert.pem and key.pem from DOCKER_CERT_PATH, or from ~/.docker when
+// DOCKER_TLS_VERIFY is set. The server certificate is always verified.
+func configureTLS(config *tls.Config) error {
+	dir := os.Getenv("DOCKER_CERT_PATH")
+	explicit := dir != ""
+	if !explicit {
+		if os.Getenv("DOCKER_TLS_VERIFY") == "" {
+			return nil
+		}
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return fmt.Errorf("locate Docker TLS certificates: %w", err)
+		}
+		dir = filepath.Join(home, ".docker")
+	}
+
+	ca, caErr := os.ReadFile(filepath.Join(dir, "ca.pem"))
+	switch {
+	case caErr == nil:
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(ca) {
+			return fmt.Errorf("no certificates found in %s", filepath.Join(dir, "ca.pem"))
+		}
+		config.RootCAs = pool
+	case !errors.Is(caErr, os.ErrNotExist):
+		return fmt.Errorf("read Docker CA certificate: %w", caErr)
+	}
+
+	certFile, keyFile := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
+	_, certErr := os.Stat(certFile)
+	if errors.Is(certErr, os.ErrNotExist) {
+		if explicit && caErr != nil {
+			return fmt.Errorf("DOCKER_CERT_PATH %q holds neither ca.pem nor cert.pem", dir)
+		}
+		return nil
+	}
+	certificate, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err != nil {
+		return fmt.Errorf("load Docker client certificate: %w", err)
+	}
+	config.Certificates = []tls.Certificate{certificate}
+	return nil
+}
+
+// get performs a GET against the API and decodes the JSON body into out. It
+// negotiates the API version first, so callers need not Ping.
 func (c *Client) get(ctx context.Context, path string, query url.Values, out any) error {
+	c.mu.Lock()
+	negotiated := c.negotiated
+	c.mu.Unlock()
+	if !negotiated {
+		if _, _, err := c.negotiate(ctx); err != nil {
+			return fmt.Errorf("contacting docker daemon: %w (is the socket mounted?)", err)
+		}
+	}
+	return c.do(ctx, path, query, out)
+}
+
+func (c *Client) do(ctx context.Context, path string, query url.Values, out any) error {
 	c.mu.Lock()
 	version := c.version
 	c.mu.Unlock()
@@ -164,35 +238,48 @@ type refError struct {
 func (e *refError) Error() string { return e.msg }
 func (e *refError) Unwrap() error { return e.sentinel }
 
-// Ping verifies the daemon is reachable and safely negotiates down to the
-// highest daemon API version we support.
+// Ping verifies the daemon is reachable and negotiates the API version.
 func (c *Client) Ping(ctx context.Context) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.host+"/_ping", nil)
-	if err != nil {
-		return err
-	}
-	resp, err := c.http.Do(req)
+	status, body, err := c.negotiate(ctx)
 	if err == nil {
-		defer resp.Body.Close()
-		if resp.StatusCode < 400 {
-			if apiVersion := resp.Header.Get("API-Version"); apiVersion != "" {
-				if negotiated, ok := negotiateVersion(apiVersion, c.version); ok {
-					c.mu.Lock()
-					c.version = negotiated
-					c.mu.Unlock()
-				}
-			}
+		if status < 400 {
 			return nil
 		}
-		if resp.StatusCode != http.StatusNotFound {
-			body, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
-			return fmt.Errorf("docker api /_ping returned %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		if status != http.StatusNotFound {
+			return fmt.Errorf("docker api /_ping returned %d: %s", status, body)
 		}
 	}
 	// Compatibility with restricted proxies and older test daemons that only
 	// expose versioned endpoints. If the unversioned request failed, retain the
 	// original pin rather than guessing from an error.
-	return c.get(ctx, "/_ping", nil, nil)
+	return c.do(ctx, "/_ping", nil, nil)
+}
+
+// negotiate calls the unversioned ping and adopts the daemon's API version,
+// capped at the newest one Ammit supports.
+func (c *Client) negotiate(ctx context.Context) (status int, body string, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.host+"/_ping", nil)
+	if err != nil {
+		return 0, "", err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return 0, "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 && resp.StatusCode != http.StatusNotFound {
+		data, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+		return resp.StatusCode, strings.TrimSpace(string(data)), nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.negotiated = true
+	if resp.StatusCode < 400 {
+		if version, ok := negotiateVersion(resp.Header.Get("API-Version"), maxAPIVersion); ok {
+			c.version = version
+		}
+	}
+	return resp.StatusCode, "", nil
 }
 
 func negotiateVersion(daemon, current string) (string, bool) {

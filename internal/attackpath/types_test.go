@@ -58,3 +58,52 @@ func TestBuildRuntimeSocketPath(t *testing.T) {
 		t.Fatalf("runtime socket path missing: %+v", graph.Paths)
 	}
 }
+
+func TestBuildKeepsSocketFindingAlongsideLaterMountFinding(t *testing.T) {
+	graph := Build(snapshot.Snapshot{
+		Target:   snapshot.TargetRef{Kind: snapshot.SourceDocker},
+		Coverage: snapshot.Coverage{Confidence: snapshot.ConfidenceDefinitive},
+	}, []scan.Finding{
+		{
+			ID: "AMMIT-MOUNT-001", Status: scan.StatusFail,
+			Evidence: map[string]any{"source": "/run/docker.sock"},
+		},
+		{
+			ID: "AMMIT-MOUNT-001", Status: scan.StatusFail,
+			Evidence: map[string]any{"source": "/usr/share"},
+		},
+	})
+	if !nodePresent(graph.Nodes, "runtime-control") {
+		t.Fatalf("socket finding was overwritten: %+v", graph)
+	}
+	if len(graph.Paths) != 2 {
+		t.Fatalf("paths = %d, want 2", len(graph.Paths))
+	}
+}
+
+func TestBuildRejectsDockerNamedDirectoryAsSocket(t *testing.T) {
+	graph := Build(snapshot.Snapshot{
+		Target:   snapshot.TargetRef{Kind: snapshot.SourceDocker},
+		Coverage: snapshot.Coverage{Confidence: snapshot.ConfidenceDefinitive},
+	}, []scan.Finding{{
+		ID: "AMMIT-MOUNT-001", Status: scan.StatusFail,
+		Evidence: map[string]any{"source": "/var/lib/docker"},
+	}})
+	if nodePresent(graph.Nodes, "runtime-control") {
+		t.Fatalf("directory classified as runtime socket: %+v", graph)
+	}
+}
+
+func TestBuildTreatsHighRiskDevicesAsHostObjects(t *testing.T) {
+	for _, id := range []string{"AMMIT-DEV-001", "AMMIT-DEV-002", "AMMIT-DEV-003"} {
+		t.Run(id, func(t *testing.T) {
+			graph := Build(snapshot.Snapshot{
+				Target:   snapshot.TargetRef{Kind: snapshot.SourceDocker},
+				Coverage: snapshot.Coverage{Confidence: snapshot.ConfidenceDefinitive},
+			}, []scan.Finding{{ID: id, Status: scan.StatusFail}})
+			if len(graph.Paths) != 1 {
+				t.Fatalf("paths = %d, want 1: %+v", len(graph.Paths), graph.Paths)
+			}
+		})
+	}
+}

@@ -131,6 +131,8 @@ type VerificationReport struct {
 	Detail    string              `json:"detail"`
 }
 
+// Verify reports whether findingID is gone from the later audit. The later audit
+// must not be filtered by severity, or hidden findings would count as fixed.
 func Verify(before report.AuditReport, after report.AuditReport, findingID string) VerificationReport {
 	report := VerificationReport{
 		Target: after.Target, Source: after.Source, FindingID: findingID,
@@ -140,33 +142,49 @@ func Verify(before report.AuditReport, after report.AuditReport, findingID strin
 		report.Detail = "the audited target changed between baseline and verification"
 		return report
 	}
-	previous := findingByID(before, findingID)
-	current := findingByID(after, findingID)
-	if previous == nil {
+	if findByID(before, findingID) == nil {
 		report.Outcome = VerificationError
 		report.Detail = "finding was not present in the baseline audit"
 		return report
 	}
-	if current == nil || current.Status == scan.StatusPass {
-		report.Outcome = VerificationRemediated
-		report.Detail = "the finding no longer fails and the rule was evaluated"
-		return report
+	current := findByID(after, findingID)
+	passed, unknown := false, false
+	for _, finding := range current {
+		switch finding.Status {
+		case scan.StatusPass:
+			passed = true
+		case scan.StatusUnknown:
+			unknown = true
+		default:
+			report.Outcome = VerificationNotRemediated
+			report.Detail = "the finding remains active after remediation"
+			return report
+		}
 	}
-	if current.Status == scan.StatusUnknown {
+	// Many rules report nothing when they pass, so an absent finding only means
+	// fixed for a registered rule, which every audit evaluates or marks unknown.
+	// CVE and policy findings come from optional steps that may not have run.
+	_, registered := scan.Lookup(findingID)
+	switch {
+	case unknown:
 		report.Outcome = VerificationNotVerifiable
 		report.Detail = "the rule cannot be evaluated with the current evidence"
-		return report
+	case passed || registered:
+		report.Outcome = VerificationRemediated
+		report.Detail = "the finding no longer fails and the rule was evaluated"
+	default:
+		report.Outcome = VerificationNotVerifiable
+		report.Detail = "the finding is missing and the verification audit cannot show that it was checked"
 	}
-	report.Outcome = VerificationNotRemediated
-	report.Detail = "the finding remains active after remediation"
 	return report
 }
 
-func findingByID(audit report.AuditReport, id string) *report.FindingRow {
-	for i := range audit.Findings {
-		if audit.Findings[i].ID == id {
-			return &audit.Findings[i]
+func findByID(audit report.AuditReport, id string) []report.FindingRow {
+	var found []report.FindingRow
+	for _, finding := range audit.Findings {
+		if finding.ID == id {
+			found = append(found, finding)
 		}
 	}
-	return nil
+	return found
 }

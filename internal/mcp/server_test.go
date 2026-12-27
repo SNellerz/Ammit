@@ -165,6 +165,27 @@ func TestServeProtocolRoundTrip(t *testing.T) {
 	}
 }
 
+func TestServeAcceptsExtraProtocolFieldsButNotExtraArguments(t *testing.T) {
+	input := strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"c","title":"C","version":"1"}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"stats","arguments":{"target":"web"},"_meta":{"progressToken":1}}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"audit","arguments":{"target":"web","kubeconfig":"/tmp/x"}}}`,
+	}, "\n") + "\n"
+	var out bytes.Buffer
+	if err := Serve(context.Background(), strings.NewReader(input), &out, &bytes.Buffer{}, Server{Backend: stubBackend{}}); err != nil {
+		t.Fatal(err)
+	}
+	for i, line := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+		var res struct {
+			Error *rpcError `json:"error"`
+		}
+		decodeLine(t, line, &res)
+		if rejected := i == 2; (res.Error != nil) != rejected {
+			t.Errorf("response %d: %s", i+1, line)
+		}
+	}
+}
+
 func TestServeErrorsAreStructured(t *testing.T) {
 	input := strings.Join([]string{
 		`not-json`,

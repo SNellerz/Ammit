@@ -83,7 +83,7 @@ func Resources() []Resource {
 
 func ReadResource(raw json.RawMessage) (any, *rpcError) {
 	var params resourceReadParams
-	if err := decodeStrict(raw, &params); err != nil {
+	if err := decodeParams(raw, &params); err != nil {
 		return nil, invalidParams(err)
 	}
 	uri := strings.TrimSpace(params.URI)

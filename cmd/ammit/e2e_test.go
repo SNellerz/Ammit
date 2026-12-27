@@ -140,6 +140,64 @@ func TestRunJSONScanAgainstDockerDaemon(t *testing.T) {
 	}
 }
 
+func TestRunAuditMinSeverityDoesNotBypassPolicyGate(t *testing.T) {
+	host := startDockerTestDaemon(t)
+	path := filepath.Join(t.TempDir(), "baseline.json")
+	out, err := runCapture(t, "--format", "json-compact", "--host", host, "audit", "alpha",
+		"--fail-on", "MEDIUM", "--min-severity", "CRITICAL", "--save-baseline", path)
+	if errorCode(err) != errPolicyFailed {
+		t.Fatalf("filtered findings bypassed the audit policy gate: err=%v output=%s", err, out)
+	}
+	data := decodeEnvelope(t, out)["data"].(map[string]any)
+	if data["verdict"] != string(scan.VerdictWeighed) || strings.Contains(out, `"status":"fail"`) {
+		t.Fatalf("verdict must cover findings hidden from display: %+v", data)
+	}
+	saved, err := baseline.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.Findings) == 0 {
+		t.Fatal("baseline must keep findings hidden from display")
+	}
+	// A severity filter must not make a hidden finding look fixed.
+	out, err = runCapture(t, "--format", "json-compact", "--host", host, "verify-remediation", "alpha",
+		"--finding", "AMMIT-SECOPT-007", "--baseline", path, "--min-severity", "CRITICAL")
+	if err != nil || !strings.Contains(out, `"outcome":"not_remediated"`) {
+		t.Fatalf("verify: err=%v output=%s", err, out)
+	}
+}
+
+func TestRunRemediationCommandsAcceptOtherSources(t *testing.T) {
+	root := writeE2EOCILayout(t)
+	path := filepath.Join(t.TempDir(), "baseline.json")
+	if _, err := runCapture(t, "--source", "oci", "audit", root, "--save-baseline", path); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"attack-paths", root},
+		{"plan-remediation", root, "--finding", "AMMIT-USER-001"},
+		{"verify-remediation", root, "--finding", "AMMIT-USER-001", "--baseline", path},
+	} {
+		out, err := runCapture(t, append([]string{"--format", "json-compact", "--source", "oci"}, args...)...)
+		if err != nil {
+			t.Errorf("%s: %v\n%s", args[0], err, out)
+		}
+	}
+}
+
+func TestRunRejectsIgnoredBaselineFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"scan", "web", "--baseline", "b.json"},
+		{"attack-paths", "web", "--save-baseline", "b.json"},
+		{"verify-remediation", "web", "--save-baseline", "b.json"},
+		{"audit", "--save-baseline", "b.json"},
+	} {
+		if _, err := runCapture(t, append([]string{"--host", startDockerTestDaemon(t)}, args...)...); errorCode(err) != errInvalidFlags {
+			t.Errorf("%v: err = %v, want invalid flags", args, err)
+		}
+	}
+}
+
 func TestRunScanFailOnHighReturnsPolicyFailure(t *testing.T) {
 	host := startDockerTestDaemon(t)
 	out, err := runCapture(t, "--format", "json-compact", "--host", host, "scan", "zeta", "--fail-on", "HIGH", "--no-pass")

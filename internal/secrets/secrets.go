@@ -5,7 +5,7 @@ package secrets
 import "strings"
 
 // Hints are substrings that commonly identify sensitive environment keys.
-var Hints = []string{"SECRET", "PASSWORD", "TOKEN", "KEY", "CREDENTIAL", "PASSWD", "PWD", "PRIVATE", "AUTH", "SESSION", "COOKIE"}
+var Hints = []string{"SECRET", "PASSWORD", "TOKEN", "KEY", "CREDENTIAL", "PASSWD", "PWD", "PRIVATE", "AUTH", "SESSION", "COOKIE", "DSN", "DATABASE_URL", "CONNECTION_STRING"}
 
 // SensitiveKey reports whether key resembles a credential or session secret.
 func SensitiveKey(key string) bool {

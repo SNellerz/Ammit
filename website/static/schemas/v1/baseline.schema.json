@@ -114,6 +114,9 @@
       "properties": {},
       "type": "object"
     },
+    "cve_status": {
+      "type": "string"
+    },
     "findings": {
       "items": {
         "additionalProperties": false,

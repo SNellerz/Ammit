@@ -1,0 +1,39 @@
+{
+  "name": "synthetic-project",
+  "services": {
+    "edge": {
+      "image": "synthetic/edge@sha256:de34e5c463db86828b5da3a80ff9bd2d58ab58678c093eade58fabe3b591a24d",
+      "read_only": true,
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "pids_limit": 64,
+      "mem_limit": "67108864",
+      "ports": [
+        {
+          "mode": "ingress",
+          "target": 8080,
+          "published": "8080",
+          "protocol": "tcp"
+        }
+      ],
+      "networks": {
+        "default": null
+      }
+    },
+    "admin": {
+      "image": "synthetic/admin@sha256:702f91c6bb5a95dc1f5be9be1c5ff58334baad786d933e880deecfe9ad5f9120",
+      "user": "0",
+      "privileged": true,
+      "network_mode": "host"
+    }
+  },
+  "networks": {
+    "default": {
+      "name": "synthetic-project_default"
+    }
+  }
+}

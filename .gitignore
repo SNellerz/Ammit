@@ -5,9 +5,7 @@
 /out/
 *.test
 *.out
-coverage.*
-!schemas/v1/coverage.schema.json
-!website/static/schemas/v1/coverage.schema.json
+/coverage.*
 !schemas/v1/attack-paths.schema.json
 !website/static/schemas/v1/attack-paths.schema.json
 !schemas/v1/baseline.schema.json

@@ -40,7 +40,10 @@ The MCP tools are `list`, `get-config`, `scan-container`, `scan-all`,
 `verify-remediation`, `compare-audits`, `explain-rule`, `stats`, and
 `recommend`. They are read-only by construction. Docker/Podman API access uses
 GET-only requests. `get-config` applies the normal
-environment masking policy to every returned environment value. MCP resources
+environment masking policy and hides credentials in URLs and arguments; this is a
+heuristic, so treat its output as sensitive. Kubeconfig and CRI endpoint are
+server start-up flags (`ammit mcp --kubeconfig ... --cri-endpoint ...`), not tool
+arguments. MCP resources
 include generated version-1 schemas, per-rule documentation, standards, and
 conformance metadata.
 

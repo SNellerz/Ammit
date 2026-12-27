@@ -50,16 +50,14 @@ func tools() []Tool {
 		"target":       stringSchema("Container name, OCI layout path, or OCI archive path."),
 		"source":       map[string]any{"type": "string", "enum": []string{"docker", "podman", "oci", "compose", "containerd", "kubernetes"}, "default": "docker"},
 		"selector":     stringSchema("Compose service name."),
-		"endpoint":     stringSchema("CRI runtime endpoint."),
 		"namespace":    stringSchema("Kubernetes namespace."),
 		"context":      stringSchema("Kubernetes context."),
-		"kubeconfig":   stringSchema("Kubernetes kubeconfig path."),
 		"min_severity": severitySchema(),
 		"include_pass": map[string]any{"type": "boolean", "description": "Include passing checks.", "default": true},
 	}, "target")
 	return []Tool{
 		{"list", "List containers", "List all Docker containers available as scan targets.", objectSchema(nil), readOnlyAnnotations()},
-		{"get-config", "Get container config", "Read a container's masked configuration. Environment secret values are never exposed.", target, readOnlyAnnotations()},
+		{"get-config", "Get container config", "Read a container's configuration. Values that look like secrets are masked heuristically, so treat the output as sensitive.", target, readOnlyAnnotations()},
 		{"scan-container", "Scan container", "Run Ammit's security rules against one container.", scanInput, readOnlyAnnotations()},
 		{"scan-all", "Scan all containers", "Run Ammit's security rules against all containers in deterministic name order.", allScanInput, readOnlyAnnotations()},
 		{"scan-host", "Scan Docker host", "Run Ammit's host security rules against the Docker daemon.", allScanInput, readOnlyAnnotations()},
@@ -145,10 +143,8 @@ type scanArgs struct {
 	Target      string `json:"target,omitempty"`
 	Source      string `json:"source,omitempty"`
 	Selector    string `json:"selector,omitempty"`
-	Endpoint    string `json:"endpoint,omitempty"`
 	Namespace   string `json:"namespace,omitempty"`
 	Context     string `json:"context,omitempty"`
-	Kubeconfig  string `json:"kubeconfig,omitempty"`
 	MinSeverity string `json:"min_severity,omitempty"`
 	IncludePass *bool  `json:"include_pass,omitempty"`
 }
@@ -328,11 +324,13 @@ func (s Server) callTool(ctx context.Context, raw json.RawMessage) (toolResult, 
 	}, nil
 }
 
+// decodeParams decodes a protocol envelope. Unknown members such as _meta are
+// allowed; tool arguments are checked strictly by parseArgs.
 func decodeParams(raw json.RawMessage, dst any) error {
 	if len(raw) == 0 {
 		return fmt.Errorf("params is required")
 	}
-	return decodeStrict(raw, dst)
+	return json.Unmarshal(raw, dst)
 }
 
 func parseArgs(raw json.RawMessage, dst any, required ...string) error {
@@ -385,9 +383,8 @@ func scanOptions(args scanArgs) (ScanOptions, error) {
 	}
 	return ScanOptions{
 		MinSeverity: severity, IncludePass: includePass, Source: source,
-		Selector: strings.TrimSpace(args.Selector), Endpoint: strings.TrimSpace(args.Endpoint),
+		Selector:  strings.TrimSpace(args.Selector),
 		Namespace: strings.TrimSpace(args.Namespace), Context: strings.TrimSpace(args.Context),
-		Kubeconfig: strings.TrimSpace(args.Kubeconfig),
 	}, nil
 }
 

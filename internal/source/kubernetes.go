@@ -1,11 +1,11 @@
 package source
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,6 +23,7 @@ type KubernetesCollector struct {
 	Context      string
 	Selector     string
 	Kubeconfig   string
+	Timeout      time.Duration
 }
 
 type kubePodList struct {
@@ -37,25 +38,28 @@ type kubePod struct {
 		Labels    map[string]string `json:"labels"`
 	} `json:"metadata"`
 	Spec struct {
-		NodeName              string          `json:"nodeName"`
-		ServiceAccountName    string          `json:"serviceAccountName"`
-		AutomountSAToken      *bool           `json:"automountServiceAccountToken"`
-		HostNetwork           bool            `json:"hostNetwork"`
-		HostPID               bool            `json:"hostPID"`
-		HostIPC               bool            `json:"hostIPC"`
-		ShareProcessNamespace *bool           `json:"shareProcessNamespace"`
-		RestartPolicy         string          `json:"restartPolicy"`
-		Containers            []kubeContainer `json:"containers"`
-		InitContainers        []kubeContainer `json:"initContainers"`
-		EphemeralContainers   []kubeContainer `json:"ephemeralContainers"`
-		Volumes               []kubeVolume    `json:"volumes"`
-		HostAliases           []any           `json:"hostAliases"`
-		RuntimeClassName      *string         `json:"runtimeClassName"`
+		NodeName              string                  `json:"nodeName"`
+		ServiceAccountName    string                  `json:"serviceAccountName"`
+		AutomountSAToken      *bool                   `json:"automountServiceAccountToken"`
+		HostNetwork           bool                    `json:"hostNetwork"`
+		HostPID               bool                    `json:"hostPID"`
+		HostIPC               bool                    `json:"hostIPC"`
+		ShareProcessNamespace *bool                   `json:"shareProcessNamespace"`
+		RestartPolicy         string                  `json:"restartPolicy"`
+		Containers            []kubeContainer         `json:"containers"`
+		InitContainers        []kubeContainer         `json:"initContainers"`
+		EphemeralContainers   []kubeContainer         `json:"ephemeralContainers"`
+		Volumes               []kubeVolume            `json:"volumes"`
+		SecurityContext       *kubePodSecurityContext `json:"securityContext"`
+		HostAliases           []any                   `json:"hostAliases"`
+		RuntimeClassName      *string                 `json:"runtimeClassName"`
 	} `json:"spec"`
 	Status struct {
-		Phase             string               `json:"phase"`
-		PodIP             string               `json:"podIP"`
-		ContainerStatuses []kubeContainerState `json:"containerStatuses"`
+		Phase                      string               `json:"phase"`
+		PodIP                      string               `json:"podIP"`
+		ContainerStatuses          []kubeContainerState `json:"containerStatuses"`
+		InitContainerStatuses      []kubeContainerState `json:"initContainerStatuses"`
+		EphemeralContainerStatuses []kubeContainerState `json:"ephemeralContainerStatuses"`
 	} `json:"status"`
 }
 
@@ -85,6 +89,14 @@ type kubeSecurityContext struct {
 	SELinuxOptions           json.RawMessage `json:"seLinuxOptions"`
 }
 
+type kubePodSecurityContext struct {
+	RunAsNonRoot    *bool           `json:"runAsNonRoot"`
+	RunAsUser       *int64          `json:"runAsUser"`
+	SeccompProfile  *kubeProfile    `json:"seccompProfile"`
+	AppArmorProfile *kubeProfile    `json:"appArmorProfile"`
+	SELinuxOptions  json.RawMessage `json:"seLinuxOptions"`
+}
+
 type kubeCaps struct {
 	Add  []string `json:"add"`
 	Drop []string `json:"drop"`
@@ -109,9 +121,10 @@ type kubePort struct {
 }
 
 type kubeVolumeMount struct {
-	Name      string `json:"name"`
-	MountPath string `json:"mountPath"`
-	ReadOnly  bool   `json:"readOnly"`
+	Name             string `json:"name"`
+	MountPath        string `json:"mountPath"`
+	ReadOnly         bool   `json:"readOnly"`
+	MountPropagation string `json:"mountPropagation"`
 }
 
 type kubeVolume struct {
@@ -144,6 +157,17 @@ func (c *KubernetesCollector) Kind() snapshot.SourceKind { return snapshot.Sourc
 
 func (c *KubernetesCollector) Resolve(ctx context.Context, target string, opts ResolveOptions) ([]snapshot.TargetRef, error) {
 	resolved := c.withOptions(opts)
+	// Audit reports identify a container as kubernetes://namespace/pod/container,
+	// so that form must resolve back to the same single container.
+	containerName := ""
+	if parts := strings.Split(strings.TrimPrefix(strings.TrimSpace(target), "kubernetes://"), "/"); len(parts) == 3 &&
+		kubeNamespacePattern.MatchString(parts[0]) && parts[1] != "" && parts[2] != "" {
+		if resolved.Namespace != "" && resolved.Namespace != parts[0] {
+			return nil, fmt.Errorf("Kubernetes target %q conflicts with namespace %q", target, resolved.Namespace)
+		}
+		resolved.Namespace, containerName = parts[0], parts[2]
+		target = parts[1]
+	}
 	pods, err := resolved.pods(ctx, target)
 	if err != nil {
 		return nil, err
@@ -153,6 +177,9 @@ func (c *KubernetesCollector) Resolve(ctx context.Context, target string, opts R
 		containers := append(append([]kubeContainer(nil), pod.Spec.Containers...), pod.Spec.InitContainers...)
 		containers = append(containers, pod.Spec.EphemeralContainers...)
 		for _, container := range containers {
+			if containerName != "" && container.Name != containerName {
+				continue
+			}
 			targets = append(targets, snapshot.TargetRef{
 				Kind:      snapshot.SourceKubernetes,
 				URI:       "kubernetes://" + pod.Metadata.Namespace + "/" + pod.Metadata.Name + "/" + container.Name,
@@ -208,28 +235,45 @@ func (c *KubernetesCollector) withOptions(opts ResolveOptions) *KubernetesCollec
 	return &copy
 }
 
+// Pod names are DNS subdomains and namespaces are DNS labels. Anything else,
+// including values that kubectl would read as flags, is rejected.
+var (
+	kubePodNamePattern   = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$`)
+	kubeNamespacePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+)
+
 func (c *KubernetesCollector) pods(ctx context.Context, target string) ([]kubePod, error) {
 	target = strings.TrimSpace(strings.TrimPrefix(target, "kubernetes://"))
 	if slash := strings.IndexByte(target, '/'); slash >= 0 && c.Namespace == "" {
 		c.Namespace = target[:slash]
 		target = target[slash+1:]
 	}
+	if c.Namespace != "" && !kubeNamespacePattern.MatchString(c.Namespace) {
+		return nil, fmt.Errorf("invalid Kubernetes namespace %q", c.Namespace)
+	}
+	all := target == "" || target == "*"
+	if !all && !kubePodNamePattern.MatchString(target) {
+		return nil, fmt.Errorf("invalid Kubernetes pod name %q", target)
+	}
 	args := c.baseArgs()
 	args = append(args, "get")
-	if target == "" || target == "*" {
+	if all {
 		args = append(args, "pods")
 	} else {
-		args = append(args, "pod", target)
+		args = append(args, "pod")
 	}
 	if c.Selector != "" {
 		args = append(args, "-l", c.Selector)
 	}
 	args = append(args, "-o", "json")
+	if !all {
+		args = append(args, "--", target)
+	}
 	output, err := c.run(ctx, args...)
 	if err != nil {
 		return nil, err
 	}
-	if target == "" || target == "*" {
+	if all {
 		var list kubePodList
 		if err := json.Unmarshal(output, &list); err != nil {
 			return nil, fmt.Errorf("decode Kubernetes pod list: %w", err)
@@ -266,12 +310,8 @@ func (c *KubernetesCollector) run(ctx context.Context, args ...string) ([]byte, 
 	if err != nil {
 		return nil, fmt.Errorf("kubectl is unavailable: %w", err)
 	}
-	cmd := exec.CommandContext(ctx, path, args...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	output, err := cmd.Output()
+	output, detail, err := runCommand(ctx, c.Timeout, path, args...)
 	if err != nil {
-		detail := strings.TrimSpace(stderr.String())
 		if detail != "" {
 			return nil, fmt.Errorf("kubectl: %s", detail)
 		}
@@ -285,35 +325,57 @@ func (c *KubernetesCollector) snapshot(target snapshot.TargetRef, pod kubePod, c
 	mounts := normalizeKubeMounts(pod, container.VolumeMounts)
 	ports := normalizeKubePorts(container.Ports)
 	security := container.SecurityContext
+	podSecurity := pod.Spec.SecurityContext
 	user := ""
 	privileged := false
 	readOnly := false
-	allowEscalation := true
 	capAdd, capDrop := []string(nil), []string(nil)
 	securityOptions := []string(nil)
 	apparmor := ""
+	seccomp := (*kubeProfile)(nil)
+	var runAsUser *int64
+	var runAsNonRoot *bool
+	if podSecurity != nil {
+		runAsUser = podSecurity.RunAsUser
+		runAsNonRoot = podSecurity.RunAsNonRoot
+		seccomp = podSecurity.SeccompProfile
+		if podSecurity.AppArmorProfile != nil {
+			apparmor = podSecurity.AppArmorProfile.Type
+		}
+	}
 	if security != nil {
 		privileged = boolValue(security.Privileged)
 		readOnly = boolValue(security.ReadOnlyRootFilesystem)
-		allowEscalation = security.AllowPrivilegeEscalation == nil || *security.AllowPrivilegeEscalation
 		if security.RunAsUser != nil {
-			user = strconv.FormatInt(*security.RunAsUser, 10)
-		} else if boolValue(security.RunAsNonRoot) {
-			user = "non-root"
+			runAsUser = security.RunAsUser
+		}
+		if security.RunAsNonRoot != nil {
+			runAsNonRoot = security.RunAsNonRoot
 		}
 		if security.Capabilities != nil {
 			capAdd = append([]string(nil), security.Capabilities.Add...)
 			capDrop = append([]string(nil), security.Capabilities.Drop...)
 		}
 		if security.SeccompProfile != nil {
-			securityOptions = append(securityOptions, "seccomp="+security.SeccompProfile.Type)
+			seccomp = security.SeccompProfile
 		}
 		if security.AppArmorProfile != nil {
 			apparmor = security.AppArmorProfile.Type
 		}
 	}
-	if allowEscalation {
-		securityOptions = append(securityOptions, "allowPrivilegeEscalation=true")
+	if runAsUser != nil {
+		user = strconv.FormatInt(*runAsUser, 10)
+	} else if boolValue(runAsNonRoot) {
+		user = "non-root"
+	}
+	if seccomp != nil {
+		securityOptions = append(securityOptions, "seccomp="+normalizeKubeProfileType(seccomp.Type))
+	}
+	if apparmor != "" {
+		securityOptions = append(securityOptions, "apparmor="+normalizeKubeProfileType(apparmor))
+	}
+	if security != nil && security.AllowPrivilegeEscalation != nil && !*security.AllowPrivilegeEscalation {
+		securityOptions = append(securityOptions, "no-new-privileges:true")
 	}
 	namespaces := map[string]string{
 		"network": namespaceMode(pod.Spec.HostNetwork),
@@ -325,7 +387,7 @@ func (c *KubernetesCollector) snapshot(target snapshot.TargetRef, pod kubePod, c
 	}
 	workload := &snapshot.Workload{
 		Identity: pod.Metadata.UID + "/" + container.Name,
-		ImageRef: container.Image, ImageID: strings.TrimPrefix(state.ImageID, "containerd://"),
+		ImageRef: container.Image, ImageID: kubeImageID(state.ImageID),
 		Runtime: runtimeClass(pod), State: pod.Status.Phase, User: user,
 		Privileged: privileged, ReadonlyRootFS: readOnly, CapabilitiesAdd: capAdd,
 		CapabilitiesDrop: capDrop, SecurityOptions: securityOptions, Namespaces: namespaces,
@@ -349,16 +411,19 @@ func (c *KubernetesCollector) snapshot(target snapshot.TargetRef, pod kubePod, c
 		kubeObserved("workload.environment", len(env)),
 		kubeObserved("workload.ports", len(ports)),
 		kubeObserved("workload.resources", workload.Resources),
+		kubeUnsupported("workload.resources.pids"),
+		kubeObserved("workload.resources.memory", workload.Resources.MemoryBytes),
+		kubeUnsupported("workload.resources.oom_kill"),
 		kubeObserved("workload.apparmor_profile", apparmor),
 		kubeObserved("workload.sysctls", 0),
 		kubeObserved("workload.publish_all_ports", false),
 		kubeObserved("workload.extra_hosts", len(pod.Spec.HostAliases)),
-		kubeObserved("workload.masked_paths", 0),
-		kubeObserved("workload.readonly_paths", 0),
+		kubeUnavailable("workload.masked_paths", "masked paths are not exposed by Pod JSON"),
+		kubeUnavailable("workload.readonly_paths", "read-only paths are not exposed by Pod JSON"),
 		kubeObserved("workload.runtime", runtimeClass(pod)),
 		kubeInferred("workload.state", pod.Status.Phase),
 		kubeInferred("workload.log_driver"),
-		kubeObserved("image.id", state.ImageID),
+		kubeImageIDObservation(state.ImageID),
 		kubeObserved("image.reference", container.Image),
 		kubeUnsupported("image.created"),
 		kubeUnsupported("image.user"),
@@ -371,9 +436,9 @@ func (c *KubernetesCollector) snapshot(target snapshot.TargetRef, pod kubePod, c
 		kubeUnsupported("host.insecure_registries"),
 		kubeUnsupported("host.swarm_state"),
 	}
-	image := &snapshot.Image{
-		ID: strings.TrimPrefix(state.ImageID, "containerd://"), Reference: container.Image,
-		RepoDigests: []string{state.ImageID},
+	image := &snapshot.Image{ID: kubeImageID(state.ImageID), Reference: container.Image}
+	if state.ImageID != "" {
+		image.RepoDigests = []string{kubeImageID(state.ImageID)}
 	}
 	return snapshot.Snapshot{
 		Target: target, Workload: workload, Image: image, Observations: observations,
@@ -398,9 +463,16 @@ func findKubeContainer(pod kubePod, name string) (kubeContainer, bool) {
 }
 
 func containerState(pod kubePod, name string) kubeContainerState {
-	for _, state := range pod.Status.ContainerStatuses {
-		if state.Name == name {
-			return state
+	groups := [][]kubeContainerState{
+		pod.Status.ContainerStatuses,
+		pod.Status.InitContainerStatuses,
+		pod.Status.EphemeralContainerStatuses,
+	}
+	for _, states := range groups {
+		for _, state := range states {
+			if state.Name == name {
+				return state
+			}
 		}
 	}
 	return kubeContainerState{Name: name}
@@ -440,6 +512,7 @@ func normalizeKubeMounts(pod kubePod, mounts []kubeVolumeMount) []snapshot.Mount
 		out = append(out, snapshot.Mount{
 			Type: kind, Source: source, Destination: mount.MountPath,
 			ReadOnly: mount.ReadOnly, Mode: volumeMode(mount.ReadOnly),
+			Propagation: kubeMountPropagation(mount.MountPropagation),
 		})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Destination < out[j].Destination })
@@ -515,6 +588,34 @@ func runtimeClass(pod kubePod) string {
 
 func boolValue(value *bool) bool { return value != nil && *value }
 
+func kubeImageID(value string) string {
+	return strings.TrimPrefix(strings.TrimSpace(value), "containerd://")
+}
+
+func kubeImageIDObservation(value string) snapshot.Observation {
+	if kubeImageID(value) == "" {
+		return kubeUnavailable("image.id", "container image status does not provide an image ID")
+	}
+	return kubeObserved("image.id", value)
+}
+
+func normalizeKubeProfileType(value string) string {
+	return strings.ToLower(strings.TrimSpace(value))
+}
+
+func kubeMountPropagation(value string) string {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "bidirectional":
+		return "rshared"
+	case "hosttocontainer":
+		return "rslave"
+	case "none":
+		return "rprivate"
+	default:
+		return ""
+	}
+}
+
 func namespaceMode(host bool) string {
 	if host {
 		return "host"
@@ -544,7 +645,14 @@ func kubeInferred(field string, value ...any) snapshot.Observation {
 func kubeUnsupported(field string) snapshot.Observation {
 	return snapshot.Observation{
 		Field: field, State: snapshot.ObservationNotRequested,
-		Source: "kubectl get pod", Confidence: snapshot.ConfidenceLow,
+		Source: "kubectl get pod", Confidence: snapshot.ConfidenceMedium,
 		Detail: "field is not available from pod JSON",
+	}
+}
+
+func kubeUnavailable(field, detail string) snapshot.Observation {
+	return snapshot.Observation{
+		Field: field, State: snapshot.ObservationUnsupported,
+		Source: "kubectl get pod", Confidence: snapshot.ConfidenceMedium, Detail: detail,
 	}
 }

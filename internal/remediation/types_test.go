@@ -29,6 +29,20 @@ func TestVerifyDistinguishesUnknownFromRemediated(t *testing.T) {
 	}
 }
 
+func TestVerifyTreatsAbsenceByWhetherTheCheckRan(t *testing.T) {
+	outcome := func(id string) Verification {
+		audit := report.AuditReport{Name: "api", Findings: []report.FindingRow{{ID: id, Status: scan.StatusFail}}}
+		return Verify(audit, report.AuditReport{Name: "api"}, id).Outcome
+	}
+	// Registered rules report nothing when clean; a CVE scan may not have run.
+	if got := outcome("AMMIT-NET-001"); got != VerificationRemediated {
+		t.Errorf("absent rule finding = %s", got)
+	}
+	if got := outcome("AMMIT-CVE-001"); got != VerificationNotVerifiable {
+		t.Errorf("absent CVE finding = %s", got)
+	}
+}
+
 func TestPlanRejectsUnknownFinding(t *testing.T) {
 	audit := report.AuditReport{
 		Findings: []report.FindingRow{{ID: "AMMIT-PRIV-001", Status: scan.StatusUnknown}},

@@ -102,7 +102,8 @@ Source support:
 - Compose audits all services unless `--selector` selects one.
 - containerd and Kubernetes support a target or `--all`.
 - `--source` accepts `docker`, `podman`, `oci`, `compose`, `containerd`, or
-  `kubernetes`.
+  `kubernetes` with `audit`, `attack-paths`, `plan-remediation`, and
+  `verify-remediation`. The remediation commands need a single target.
 
 ```sh
 ammit version --format json-compact

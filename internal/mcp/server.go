@@ -39,10 +39,8 @@ type ScanOptions struct {
 	IncludePass bool
 	Source      string
 	Selector    string
-	Endpoint    string
 	Namespace   string
 	Context     string
-	Kubeconfig  string
 }
 
 type Server struct {
@@ -88,7 +86,7 @@ func Serve(ctx context.Context, in io.Reader, out, diagnostics io.Writer, server
 			continue
 		}
 		var req request
-		err := decodeStrict(line, &req)
+		err := json.Unmarshal(line, &req)
 		if err != nil {
 			writeResponse(encoder, response{
 				JSONRPC: "2.0", ID: json.RawMessage("null"),

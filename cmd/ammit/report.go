@@ -13,6 +13,7 @@ import (
 	"github.com/SNellerz/Ammit/internal/policy"
 	"github.com/SNellerz/Ammit/internal/report"
 	"github.com/SNellerz/Ammit/internal/scan"
+	"github.com/SNellerz/Ammit/internal/secrets"
 	"github.com/SNellerz/Ammit/internal/snapshot"
 	"github.com/SNellerz/Ammit/internal/source"
 	"github.com/SNellerz/Ammit/internal/standards"
@@ -173,6 +174,10 @@ func (s *session) collectConfig() configReport {
 	for _, m := range ins.Mounts {
 		mounts = append(mounts, mountRow{Type: m.Type, Source: m.Source, Destination: m.Destination, Mode: m.Mode, RW: m.RW})
 	}
+	// Masked as one command line so a flag split from its value between the
+	// entrypoint and the arguments is still recognised.
+	command := secrets.MaskArgs(append(append([]string{}, ins.Config.Entrypoint...), ins.Config.Cmd...))
+	entrypoint := len(ins.Config.Entrypoint)
 	return configReport{
 		ID:              ins.ID,
 		Name:            s.name(),
@@ -183,8 +188,8 @@ func (s *session) collectConfig() configReport {
 		State:           ins.State.Status,
 		Running:         ins.State.Running,
 		OOMKilled:       ins.State.OOMKilled,
-		Entrypoint:      nonNilStrings(ins.Config.Entrypoint),
-		Cmd:             nonNilStrings(ins.Config.Cmd),
+		Entrypoint:      command[:entrypoint:entrypoint],
+		Cmd:             command[entrypoint:],
 		WorkingDir:      ins.Config.WorkingDir,
 		User:            ins.Config.User,
 		RestartPolicy:   ins.HostConfig.RestartPolicy.Name,
@@ -280,14 +285,17 @@ type scanRunOptions struct {
 	FailOn      scan.Severity
 	Trivy       scan.TrivyOptions
 	Policy      *policy.Policy
+	ImageMaxAge time.Duration // snapshot audits only; live scans use the session
 }
 
 func (s *session) collectScan(opts scanRunOptions) scanReport {
-	rep, _ := s.collectScanDetailed(opts)
+	rep, _, _ := s.collectScanDetailed(opts)
 	return rep
 }
 
-func (s *session) collectScanDetailed(opts scanRunOptions) (scanReport, snapshot.Snapshot) {
+// collectScanDetailed also returns the findings as evaluated, before policy and
+// severity filtering, and the evidence snapshot they came from.
+func (s *session) collectScanDetailed(opts scanRunOptions) (scanReport, []scan.Finding, snapshot.Snapshot) {
 	var daemonInfo *docker.Info
 	var daemonErr error
 	if value, err := s.cli.Info(s.ctx); err == nil {
@@ -329,12 +337,13 @@ func (s *session) collectScanDetailed(opts scanRunOptions) (scanReport, snapshot
 		rep.Provenance.DaemonVersion = daemonInfo.ServerVersion
 	}
 
+	raw := report.Findings
 	if !opts.WithCVE {
-		return rep, s.auditSnapshot(daemonInfo, daemonErr, image, imageErr, rep.Provenance.ScannedAt)
+		return rep, raw, s.auditSnapshot(daemonInfo, daemonErr, image, imageErr, rep.Provenance.ScannedAt)
 	}
 	if !scan.TrivyAvailable() {
 		rep.CVEStatus = "trivy_not_found"
-		return rep, s.auditSnapshot(daemonInfo, daemonErr, image, imageErr, rep.Provenance.ScannedAt)
+		return rep, raw, s.auditSnapshot(daemonInfo, daemonErr, image, imageErr, rep.Provenance.ScannedAt)
 	}
 	rep.Provenance.TrivyVersion = scan.TrivyVersion(s.ctx, opts.Trivy.Timeout)
 	imageID := s.ins.Image
@@ -345,8 +354,9 @@ func (s *session) collectScanDetailed(opts scanRunOptions) (scanReport, snapshot
 	if err != nil {
 		rep.CVEStatus = "scan_failed"
 		rep.CVEError = err.Error()
-		return rep, s.auditSnapshot(daemonInfo, daemonErr, image, imageErr, rep.Provenance.ScannedAt)
+		return rep, raw, s.auditSnapshot(daemonInfo, daemonErr, image, imageErr, rep.Provenance.ScannedAt)
 	}
+	raw = append(raw, cves...)
 	activeCVEs, cves := applyPolicy(s.name(), cves, opts)
 	rows := toFindingRows(cves)
 	summary := scan.Summarise(cves)
@@ -355,7 +365,7 @@ func (s *session) collectScanDetailed(opts scanRunOptions) (scanReport, snapshot
 	rep.CVESummary = &summary
 	rep.Verdict = verdictForReports(rep.Verdict, activeCVEs)
 	mergePolicy(&rep.Policy, policyForFindings(opts.FailOn, activeCVEs))
-	return rep, s.auditSnapshot(daemonInfo, daemonErr, image, imageErr, rep.Provenance.ScannedAt)
+	return rep, raw, s.auditSnapshot(daemonInfo, daemonErr, image, imageErr, rep.Provenance.ScannedAt)
 }
 
 func (s *session) auditSnapshot(info *docker.Info, infoErr error, image *docker.ImageInspection, imageErr error, scannedAt string) snapshot.Snapshot {
@@ -410,32 +420,34 @@ func collectScanAll(ctx context.Context, cli *docker.Client, imageMaxAge time.Du
 }
 
 func (s *session) collectAudit(opts scanRunOptions) auditReport {
-	scanned, snap := s.collectScanDetailed(opts)
-	findings := append([]findingRow(nil), scanned.ConfigFindings...)
-	findings = append(findings, cveRows(scanned)...)
+	scanned, raw, snap := s.collectScanDetailed(opts)
+	active, visible := applyPolicy(s.name(), withUnknowns(raw, snap), opts)
+	return auditReport{
+		Target: snap.Target.URI, Source: snap.Target.Kind, Name: scanned.Name,
+		ContainerID: scanned.ContainerID, Image: scanned.Image, ImageID: scanned.ImageID,
+		Ruleset: scanned.Ruleset, Verdict: verdictForReports(scan.VerdictWorthy, active), Coverage: snap.Coverage,
+		Provenance: scanned.Provenance, Policy: policyForFindings(opts.FailOn, active),
+		Findings: toFindingRows(visible), AllFindings: toFindingRows(active),
+		Summary: scan.Summarise(visible), AttackPaths: attackpath.Build(snap, active).Paths,
+		CVEStatus: scanned.CVEStatus, CVEError: scanned.CVEError,
+	}
+}
+
+// withUnknowns replaces the results of rules that lacked evidence with unknown
+// findings.
+func withUnknowns(findings []scan.Finding, snap snapshot.Snapshot) []scan.Finding {
 	unknowns := scan.UnknownFindings(snap)
 	unknownIDs := make(map[string]bool, len(unknowns))
 	for _, unknown := range unknowns {
 		unknownIDs[unknown.ID] = true
 	}
-	filtered := findings[:0]
+	out := make([]scan.Finding, 0, len(findings)+len(unknowns))
 	for _, finding := range findings {
 		if !unknownIDs[finding.ID] {
-			filtered = append(filtered, finding)
+			out = append(out, finding)
 		}
 	}
-	findings = append(filtered, toFindingRows(unknowns)...)
-	allFindings := rowsToFindings(findings)
-	verdict := verdictForReports(scan.VerdictWorthy, allFindings)
-	paths := attackpath.Build(snap, allFindings).Paths
-	return auditReport{
-		Target: snap.Target.URI, Source: snap.Target.Kind, Name: scanned.Name,
-		ContainerID: scanned.ContainerID, Image: scanned.Image, ImageID: scanned.ImageID,
-		Ruleset: scanned.Ruleset, Verdict: verdict, Coverage: snap.Coverage,
-		Provenance: scanned.Provenance, Policy: policyForFindings(opts.FailOn, allFindings), Findings: findings,
-		Summary: scan.Summarise(allFindings), AttackPaths: paths,
-		CVEStatus: scanned.CVEStatus, CVEError: scanned.CVEError,
-	}
+	return append(out, unknowns...)
 }
 
 func collectSnapshotAudit(snap snapshot.Snapshot, opts scanRunOptions) auditReport {
@@ -458,6 +470,16 @@ func collectSnapshotAudit(snap snapshot.Snapshot, opts scanRunOptions) auditRepo
 		inspection.HostConfig.CapAdd = append([]string(nil), snap.Workload.CapabilitiesAdd...)
 		inspection.HostConfig.CapDrop = append([]string(nil), snap.Workload.CapabilitiesDrop...)
 		inspection.HostConfig.SecurityOpt = append([]string(nil), snap.Workload.SecurityOptions...)
+		inspection.AppArmorProfile = snap.Workload.AppArmorProfile
+		inspection.HostConfig.MaskedPaths = append([]string(nil), snap.Workload.MaskedPaths...)
+		inspection.HostConfig.ReadonlyPaths = append([]string(nil), snap.Workload.ReadonlyPaths...)
+		inspection.MaskedPaths = append([]string(nil), snap.Workload.MaskedPaths...)
+		inspection.ReadonlyPaths = append([]string(nil), snap.Workload.ReadonlyPaths...)
+		inspection.HostConfig.ExtraHosts = append([]string(nil), snap.Workload.ExtraHosts...)
+		inspection.HostConfig.PublishAllPorts = snap.Workload.PublishAllPorts
+		inspection.HostConfig.LogConfig.Type = snap.Workload.LogDriver
+		inspection.HostConfig.Sysctls = copyStringMap(snap.Workload.Sysctls)
+		inspection.HostConfig.OomKillDisable = snap.Workload.OOMKillDisable
 		inspection.HostConfig.NetworkMode = snap.Workload.Namespaces["network"]
 		inspection.HostConfig.PidMode = snap.Workload.Namespaces["pid"]
 		inspection.HostConfig.IpcMode = snap.Workload.Namespaces["ipc"]
@@ -467,6 +489,16 @@ func collectSnapshotAudit(snap snapshot.Snapshot, opts scanRunOptions) auditRepo
 		inspection.HostConfig.Memory = snap.Workload.Resources.MemoryBytes
 		inspection.HostConfig.NanoCpus = snap.Workload.Resources.NanoCPUs
 		inspection.HostConfig.PidsLimit = snap.Workload.Resources.PIDs
+		inspection.HostConfig.PortBindings = make(map[string][]docker.PortBinding, len(snap.Workload.Ports))
+		for _, port := range snap.Workload.Ports {
+			if port.Host == "" {
+				continue
+			}
+			inspection.HostConfig.PortBindings[port.Container] = append(
+				inspection.HostConfig.PortBindings[port.Container],
+				docker.PortBinding{HostIP: port.HostIP, HostPort: port.Host},
+			)
+		}
 		inspection.Mounts = make([]struct {
 			Type        string `json:"Type"`
 			Source      string `json:"Source"`
@@ -514,21 +546,9 @@ func collectSnapshotAudit(snap snapshot.Snapshot, opts scanRunOptions) auditRepo
 		image.Config.Labels = copyStringMap(snap.Image.Labels)
 	}
 	result := scan.Run(&scan.Target{Inspection: inspection, Image: image, Source: snap.Target.Kind}, scan.RunOptions{
-		IncludePass: opts.IncludePass, ImageMaxAge: 180 * 24 * time.Hour, Now: snap.Provenance.CollectedAt,
+		IncludePass: opts.IncludePass, ImageMaxAge: opts.ImageMaxAge, Now: snap.Provenance.CollectedAt,
 	})
-	unknowns := scan.UnknownFindings(snap)
-	unknownIDs := make(map[string]bool, len(unknowns))
-	for _, unknown := range unknowns {
-		unknownIDs[unknown.ID] = true
-	}
-	findings := make([]scan.Finding, 0, len(result.Findings)+len(unknowns))
-	for _, finding := range result.Findings {
-		if !unknownIDs[finding.ID] {
-			findings = append(findings, finding)
-		}
-	}
-	findings = append(findings, unknowns...)
-	active, visible := applyPolicy(snap.Target.Name, findings, opts)
+	active, visible := applyPolicy(snap.Target.Name, withUnknowns(result.Findings, snap), opts)
 	verdict := verdictForReports(scan.VerdictWorthy, active)
 	paths := attackpath.Build(snap, active).Paths
 	return auditReport{
@@ -542,7 +562,8 @@ func collectSnapshotAudit(snap snapshot.Snapshot, opts scanRunOptions) auditRepo
 			ScannedAt: snap.Provenance.CollectedAt.UTC().Format(time.RFC3339),
 		},
 		Policy: policyForFindings(opts.FailOn, active), Findings: toFindingRows(visible),
-		Summary: scan.Summarise(visible), AttackPaths: paths,
+		AllFindings: toFindingRows(active),
+		Summary:     scan.Summarise(visible), AttackPaths: paths,
 	}
 }
 
@@ -671,8 +692,7 @@ func lowerSnapshotConfidence(current, candidate snapshot.Confidence) snapshot.Co
 
 func auditAIReport(rep auditReport) aiReport {
 	findings := make([]report.AIFinding, 0, len(rep.Findings))
-	actions := make([]report.AINextAction, 0, 3)
-	seenActions := map[string]bool{}
+	failing := make([]report.AIFinding, 0, len(rep.Findings))
 	for _, finding := range rep.Findings {
 		if finding.Status == scan.StatusPass {
 			continue
@@ -682,12 +702,24 @@ func auditAIReport(rep auditReport) aiReport {
 		if finding.Remediation != nil {
 			fix = finding.Remediation.Text
 		}
-		findings = append(findings, report.AIFinding{
+		item := report.AIFinding{
 			ID: finding.ID, Severity: severity, Status: finding.Status,
 			Why: finding.Detail, Evidence: finding.Evidence, Fix: fix,
 			Confidence: rep.Coverage.Confidence,
-		})
-		if finding.Status == scan.StatusFail && !seenActions[finding.ID] && len(actions) < 3 {
+		}
+		findings = append(findings, item)
+		if finding.Status == scan.StatusFail {
+			failing = append(failing, item)
+		}
+	}
+	// Suggest the most severe failures first.
+	sort.SliceStable(failing, func(i, j int) bool {
+		return failing[i].Severity.Rank() > failing[j].Severity.Rank()
+	})
+	actions := make([]report.AINextAction, 0, 3)
+	seenActions := map[string]bool{}
+	for _, finding := range failing {
+		if !seenActions[finding.ID] && len(actions) < 3 {
 			actions = append(actions, report.AINextAction{
 				Tool:      "explain-rule",
 				Arguments: map[string]any{"id": finding.ID},
@@ -872,6 +904,8 @@ func orAll(ip string) string {
 // resolveInspection maps a user-supplied target to a full inspection,
 // translating client errors into stable application error codes.
 func resolveInspection(ctx context.Context, cli *docker.Client, target string) (*docker.Inspection, error) {
+	// Audit reports name Docker targets docker://<id>.
+	target = strings.TrimPrefix(target, "docker://")
 	if target == "" {
 		return nil, &appError{Code: errTargetRequired, Message: "this command needs a target container (name or ID); try 'ammit ls'"}
 	}

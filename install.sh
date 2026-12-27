@@ -51,13 +51,11 @@ download "$base/SHA256SUMS" "$workdir/SHA256SUMS"
 )
 
 if [[ "${AMMIT_VERIFY_SIGNATURE:-0}" == "1" ]]; then
-  command -v cosign >/dev/null 2>&1 || { echo "cosign is required when AMMIT_VERIFY_SIGNATURE=1" >&2; exit 1; }
-  download "$base/$binary.sig" "$workdir/$binary.sig"
-  download "$base/$binary.pem" "$workdir/$binary.pem"
+  command -v cosign >/dev/null 2>&1 || { echo "cosign v3 or later is required when AMMIT_VERIFY_SIGNATURE=1" >&2; exit 1; }
+  download "$base/$binary.sigstore.json" "$workdir/$binary.sigstore.json"
   identity="https://github.com/$repo/.github/workflows/release.yml@refs/tags/$version"
   cosign verify-blob \
-    --certificate "$workdir/$binary.pem" \
-    --signature "$workdir/$binary.sig" \
+    --bundle "$workdir/$binary.sigstore.json" \
     --certificate-identity "$identity" \
     --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
     "$workdir/$binary"

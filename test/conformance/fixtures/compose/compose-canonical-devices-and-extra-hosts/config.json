@@ -1,0 +1,34 @@
+{
+  "name": "synthetic-project",
+  "services": {
+    "probe": {
+      "image": "synthetic/probe@sha256:86cf53e1d998ebcb640eadebd35e2d46d863da978035eed0da408e029a9eb40c",
+      "user": "10001",
+      "read_only": true,
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "devices": [
+        {
+          "source": "/dev/mem",
+          "target": "/dev/mem",
+          "permissions": "r"
+        }
+      ],
+      "extra_hosts": [
+        "gateway.synthetic=host-gateway"
+      ],
+      "deploy": {
+        "resources": {
+          "limits": {
+            "memory": "67108864",
+            "pids": 64
+          }
+        }
+      }
+    }
+  }
+}

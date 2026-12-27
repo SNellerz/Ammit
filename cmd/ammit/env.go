@@ -8,10 +8,11 @@ import (
 )
 
 // maskedMarker replaces secret values in environment output.
-const maskedMarker = "******(masked)"
+const maskedMarker = secrets.Marker
 
 // maskSecret returns KEY=VALUE with the value replaced by maskedMarker when the
-// key looks sensitive. Behaviour is tunable via environment variables:
+// key looks sensitive, and with credentials embedded in other values (such as
+// URL user info) masked. Behaviour is tunable via environment variables:
 //
 //	AMMIT_MASK_ENV=strict   mask every value unless allow-listed
 //	AMMIT_ENV_MASK=A,B      always mask these keys
@@ -24,10 +25,17 @@ func maskSecret(env string) string {
 		return env
 	}
 	key, val := env[:i], env[i+1:]
+	if unmaskedEnv(key) {
+		return env
+	}
 	if shouldMaskEnv(key, val) {
 		return key + "=" + maskedMarker
 	}
-	return env
+	return key + "=" + secrets.MaskText(val)
+}
+
+func unmaskedEnv(key string) bool {
+	return csvSet(envOr("AMMIT_ENV_UNMASK", "CDEBUG_ENV_UNMASK"))[strings.ToUpper(strings.TrimSpace(key))]
 }
 
 func shouldMaskEnv(key, val string) bool {
@@ -36,11 +44,6 @@ func shouldMaskEnv(key, val string) bool {
 	}
 	up := strings.ToUpper(strings.TrimSpace(key))
 	if up == "" {
-		return false
-	}
-
-	allow := csvSet(envOr("AMMIT_ENV_UNMASK", "CDEBUG_ENV_UNMASK"))
-	if allow[up] {
 		return false
 	}
 

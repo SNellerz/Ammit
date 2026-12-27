@@ -16,9 +16,9 @@ For more context and troubleshooting, continue with
 curl -fsSL https://raw.githubusercontent.com/SNellerz/Ammit/main/install.sh | bash
 ```
 
-The script verifies `SHA256SUMS` before installing. Set
-`AMMIT_VERIFY_SIGNATURE=1` when `cosign` is available to also verify the
-keyless GitHub Actions signature.
+The script verifies `SHA256SUMS` before installing. To also verify the keyless
+GitHub Actions signature with `cosign` v3 or later, pipe into
+`AMMIT_VERIFY_SIGNATURE=1 bash` instead.
 
 An alternative Go-based installation is:
 

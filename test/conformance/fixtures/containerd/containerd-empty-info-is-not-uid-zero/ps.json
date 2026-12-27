@@ -1,0 +1,19 @@
+{
+  "containers": [
+    {
+      "id": "c0a1000000000000000000000000000000000000000000000000000000000000",
+      "metadata": {
+        "attempt": 0,
+        "name": "quiet"
+      },
+      "image": {
+        "image": "synthetic/quiet@sha256:a329dc794dcccd1e04e4197eec27487e9090ef378aaa945e9344d95003e48d9f"
+      },
+      "imageRef": "synthetic/quiet@sha256:a329dc794dcccd1e04e4197eec27487e9090ef378aaa945e9344d95003e48d9f",
+      "state": "CONTAINER_EXITED",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "labels": {},
+      "podSandboxId": "5b00000000000000000000000000000000000000000000000000000000000000"
+    }
+  ]
+}

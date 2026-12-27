@@ -26,6 +26,10 @@ type mcpBackend struct {
 	imageMaxAge time.Duration
 	timeout     time.Duration
 	podmanHost  string
+	// Chosen when the server starts, never by a tool call: a kubeconfig can
+	// run commands, and an endpoint decides which runtime is trusted.
+	kubeconfig  string
+	criEndpoint string
 }
 
 func runMCP(ctx context.Context, in io.Reader, out, diagnostics io.Writer, opt options) error {
@@ -46,6 +50,7 @@ func runMCP(ctx context.Context, in io.Reader, out, diagnostics io.Writer, opt o
 		Backend: &mcpBackend{
 			cli: cli, policy: activePolicy, imageMaxAge: opt.imageMaxAge,
 			timeout: opt.timeout, podmanHost: opt.host,
+			kubeconfig: opt.kubeconfig, criEndpoint: opt.criEndpoint,
 		},
 	})
 }
@@ -102,71 +107,25 @@ func (b *mcpBackend) Audit(ctx context.Context, target string, opts mcp.ScanOpti
 }
 
 func (b *mcpBackend) Coverage(ctx context.Context, target string, opts mcp.ScanOptions) (any, error) {
-	if opts.Source == string(snapshot.SourceOCI) {
-		data, err := b.auditOCI(ctx, target, opts)
-		if err != nil {
-			return nil, err
-		}
-		return coverageFromAudit(data.(auditReport)), nil
-	}
-	if opts.Source == string(snapshot.SourcePodman) {
-		data, err := b.auditPodman(ctx, target, opts)
-		if err != nil {
-			return nil, err
-		}
-		return coverageFromAudit(data.(auditReport)), nil
-	}
-	if opts.Source == string(snapshot.SourceCompose) {
-		data, err := b.auditCompose(ctx, target, opts)
-		if err != nil {
-			return nil, err
-		}
-		switch value := data.(type) {
-		case auditReport:
-			return coverageFromAudit(value), nil
-		case auditAllReport:
-			return report.CoverageReport{
-				Target: target, Source: value.Results[0].Source, Coverage: value.Coverage,
-				Verdict: value.Verdict, Unknown: len(value.Coverage.Unknowns),
-			}, nil
-		}
-	}
-	if opts.Source == string(snapshot.SourceContainerd) {
-		data, err := b.auditContainerd(ctx, target, opts)
-		if err != nil {
-			return nil, err
-		}
-		switch value := data.(type) {
-		case auditReport:
-			return coverageFromAudit(value), nil
-		case auditAllReport:
-			return report.CoverageReport{
-				Target: target, Source: snapshot.SourceContainerd, Coverage: value.Coverage,
-				Verdict: value.Verdict, Unknown: len(value.Coverage.Unknowns),
-			}, nil
-		}
-	}
-	if opts.Source == string(snapshot.SourceKubernetes) {
-		data, err := b.auditKubernetes(ctx, target, opts)
-		if err != nil {
-			return nil, err
-		}
-		switch value := data.(type) {
-		case auditReport:
-			return coverageFromAudit(value), nil
-		case auditAllReport:
-			return report.CoverageReport{
-				Target: target, Source: snapshot.SourceKubernetes, Coverage: value.Coverage,
-				Verdict: value.Verdict, Unknown: len(value.Coverage.Unknowns),
-			}, nil
-		}
-	}
-	session, err := b.session(ctx, target)
+	// A severity filter would hide unknown rules and overstate coverage.
+	opts.MinSeverity = ""
+	data, err := b.Audit(ctx, target, opts)
 	if err != nil {
 		return nil, err
 	}
-	audit := session.collectAudit(b.scanOptions(opts))
-	return coverageFromAudit(audit), nil
+	switch value := data.(type) {
+	case auditReport:
+		return coverageFromAudit(value), nil
+	case auditAllReport:
+		coverage := report.CoverageReport{Target: target, Coverage: value.Coverage, Verdict: value.Verdict}
+		for _, result := range value.Results {
+			coverage.Source = result.Source
+			coverage.Unknown += coverageFromAudit(result).Unknown
+		}
+		return coverage, nil
+	default:
+		return nil, fmt.Errorf("unsupported audit result %T", data)
+	}
 }
 
 func (b *mcpBackend) AttackPaths(ctx context.Context, target string, opts mcp.ScanOptions) (any, error) {
@@ -279,7 +238,7 @@ func (b *mcpBackend) auditPodman(ctx context.Context, target string, opts mcp.Sc
 }
 
 func (b *mcpBackend) auditCompose(ctx context.Context, target string, opts mcp.ScanOptions) (any, error) {
-	collector := &source.ComposeCollector{AmmitVersion: version, Ruleset: scan.RULESET_VERSION}
+	collector := &source.ComposeCollector{AmmitVersion: version, Ruleset: scan.RULESET_VERSION, Timeout: b.timeout}
 	targets, err := collector.Resolve(ctx, target, source.ResolveOptions{Selector: opts.Selector})
 	if err != nil {
 		return nil, err
@@ -315,7 +274,7 @@ func (b *mcpBackend) auditCompose(ctx context.Context, target string, opts mcp.S
 
 func (b *mcpBackend) auditContainerd(ctx context.Context, target string, opts mcp.ScanOptions) (any, error) {
 	collector := &source.ContainerdCollector{
-		AmmitVersion: version, Ruleset: scan.RULESET_VERSION, Endpoint: opts.Endpoint,
+		AmmitVersion: version, Ruleset: scan.RULESET_VERSION, Endpoint: b.criEndpoint, Timeout: b.timeout,
 	}
 	targets, err := collector.Resolve(ctx, target, source.ResolveOptions{})
 	if err != nil {
@@ -339,7 +298,7 @@ func (b *mcpBackend) auditKubernetes(ctx context.Context, target string, opts mc
 	collector := &source.KubernetesCollector{
 		AmmitVersion: version, Ruleset: scan.RULESET_VERSION,
 		Namespace: opts.Namespace, Context: opts.Context, Selector: opts.Selector,
-		Kubeconfig: opts.Kubeconfig,
+		Kubeconfig: b.kubeconfig, Timeout: b.timeout,
 	}
 	targets, err := collector.Resolve(ctx, target, source.ResolveOptions{})
 	if err != nil {
@@ -360,7 +319,7 @@ func (b *mcpBackend) auditKubernetes(ctx context.Context, target string, opts mc
 }
 
 func coverageFromAudit(audit auditReport) report.CoverageReport {
-	unknown := len(audit.Coverage.Unknowns)
+	unknown := 0
 	for _, finding := range audit.Findings {
 		if finding.Status == scan.StatusUnknown {
 			unknown++
@@ -409,6 +368,7 @@ func (b *mcpBackend) scanOptions(opts mcp.ScanOptions) scanRunOptions {
 		MinSeverity: scan.Severity(opts.MinSeverity),
 		IncludePass: opts.IncludePass,
 		Policy:      b.policy,
+		ImageMaxAge: b.imageMaxAge,
 	}
 	if b.policy != nil {
 		options.FailOn = scan.Severity(b.policy.FailOn)

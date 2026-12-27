@@ -49,6 +49,8 @@ LABEL org.opencontainers.image.title="ammit" \
       org.opencontainers.image.licenses="Apache-2.0"
 
 COPY --from=build /out/ammit /ammit
+# Root certificates for https:// and tcp:// daemons without a private CA.
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 
 USER 65532:65532
 

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SNellerz/Ammit/internal/snapshot"
 )
@@ -54,6 +55,98 @@ func TestContainerdCollectorRejectsAmbiguousID(t *testing.T) {
 	}
 }
 
+func TestContainerdEmptyInfoLeavesRuntimeFieldsUnavailable(t *testing.T) {
+	collector := &ContainerdCollector{Command: writeCRICtlStub(t)}
+	targets, err := collector.Resolve(t.Context(), "worker", ResolveOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := collector.Collect(t.Context(), targets[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Workload.User != "" || snap.Workload.Namespaces != nil || snap.Workload.Mounts != nil ||
+		len(snap.Workload.CapabilitiesAdd) != 0 {
+		t.Fatalf("missing runtime spec produced workload values: %+v", snap.Workload)
+	}
+	for _, field := range []string{
+		"workload.user", "workload.readonly_rootfs", "workload.capabilities",
+		"workload.mounts", "workload.namespaces",
+	} {
+		observation := containerdObservation(t, snap.Observations, field)
+		if observation.State != snapshot.ObservationUnsupported && observation.State != snapshot.ObservationNotRequested {
+			t.Errorf("%s state = %s, want unavailable: %+v", field, observation.State, observation)
+		}
+	}
+}
+
+func TestContainerdOmittedNamespacesAreInferredHostAndRootUsesOCIField(t *testing.T) {
+	var info criInfo
+	err := json.Unmarshal([]byte(`{
+		"runtimeType":"io.containerd.runc.v2",
+		"runtimeSpec":{
+			"root":{"readonly":true},
+			"linux":{"namespaces":[{"type":"mount","path":"/proc/1/ns/mnt"}]}
+		}
+	}`), &info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap := (&ContainerdCollector{}).snapshot(snapshot.TargetRef{}, criContainer{}, info, nil, testTime())
+	if !snap.Workload.ReadonlyRootFS {
+		t.Fatal("root.readonly was not applied")
+	}
+	for _, namespaceType := range []string{"pid", "network", "ipc", "uts", "user", "cgroup"} {
+		if got := snap.Workload.Namespaces[namespaceType]; got != "host" {
+			t.Errorf("%s namespace = %q, want host", namespaceType, got)
+		}
+	}
+	observation := containerdObservation(t, snap.Observations, "workload.namespaces")
+	if observation.State != snapshot.ObservationInferred || observation.Confidence != snapshot.ConfidenceMedium {
+		t.Fatalf("namespace observation = %+v, want inferred/medium", observation)
+	}
+	rootObservation := containerdObservation(t, snap.Observations, "workload.readonly_rootfs")
+	if rootObservation.State != snapshot.ObservationObserved || rootObservation.Value != true {
+		t.Fatalf("root observation = %+v, want observed true", rootObservation)
+	}
+}
+
+func TestContainerdBoundingCapabilitiesAreNotAddedCapabilities(t *testing.T) {
+	var info criInfo
+	err := json.Unmarshal([]byte(`{
+		"runtimeSpec":{"process":{"capabilities":{"bounding":[
+			"CAP_CHOWN","CAP_DAC_OVERRIDE","CAP_FSETID","CAP_NET_RAW","CAP_SETUID","CAP_SYS_ADMIN"
+		]}}}
+	}`), &info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap := (&ContainerdCollector{}).snapshot(snapshot.TargetRef{}, criContainer{}, info, nil, testTime())
+	if len(snap.Workload.CapabilitiesAdd) != 0 {
+		t.Fatalf("bounding set treated as additions: %v", snap.Workload.CapabilitiesAdd)
+	}
+	observation := containerdObservation(t, snap.Observations, "workload.capabilities")
+	value, ok := observation.Value.(map[string][]string)
+	if !ok || len(value["add"]) != 0 {
+		t.Fatalf("capability observation = %#v, want no additions", observation.Value)
+	}
+}
+
+func containerdObservation(t *testing.T, observations []snapshot.Observation, field string) snapshot.Observation {
+	t.Helper()
+	for _, observation := range observations {
+		if observation.Field == field {
+			return observation
+		}
+	}
+	t.Fatalf("observation %s missing", field)
+	return snapshot.Observation{}
+}
+
+func testTime() time.Time {
+	return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+}
+
 func writeCRICtlStub(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "crictl")
@@ -63,7 +156,7 @@ case "$*" in
     echo '{"containers":[{"id":"aaa111","metadata":{"name":"api"},"podSandboxId":"pod1","image":{"image":"example/api:1"},"imageRef":"sha256:api","state":"CONTAINER_RUNNING"},{"id":"aaa222","metadata":{"name":"worker"},"podSandboxId":"pod2","image":{"image":"example/worker:1"},"imageRef":"sha256:worker","state":"CONTAINER_EXITED"}]}'
     ;;
   *"inspect aaa111 -o json"*)
-    echo '{"status":{"id":"aaa111","metadata":{"name":"api"},"podSandboxId":"pod1","image":{"image":"example/api:1"},"imageRef":"sha256:api","state":"CONTAINER_RUNNING"},"info":{"runtimeType":"io.containerd.runc.v2","runtimeSpec":{"process":{"user":{"uid":0},"env":["NORMAL=yes","API_TOKEN=secret-value"],"capabilities":{"bounding":["CAP_SYS_ADMIN"]}},"linux":{"readonlyRootfs":true,"maskedPaths":["/proc/kcore"],"readonlyPaths":["/proc/sys"],"namespaces":[{"type":"network","path":"/proc/1/ns/net"}],"devices":[{"path":"/dev/fuse","permissions":"rwm"}]},"mounts":[{"source":"/var/run/containerd/containerd.sock","destination":"/run/containerd/containerd.sock","type":"bind","options":["ro"]}]}}}'
+    echo '{"status":{"id":"aaa111","metadata":{"name":"api"},"podSandboxId":"pod1","image":{"image":"example/api:1"},"imageRef":"sha256:api","state":"CONTAINER_RUNNING"},"info":{"runtimeType":"io.containerd.runc.v2","runtimeSpec":{"process":{"user":{"uid":0},"env":["NORMAL=yes","API_TOKEN=secret-value"],"capabilities":{"bounding":["CAP_SYS_ADMIN"]}},"root":{"readonly":true},"linux":{"maskedPaths":["/proc/kcore"],"readonlyPaths":["/proc/sys"],"namespaces":[{"type":"network","path":"/proc/1/ns/net"}],"devices":[{"path":"/dev/fuse","permissions":"rwm"}]},"mounts":[{"source":"/var/run/containerd/containerd.sock","destination":"/run/containerd/containerd.sock","type":"bind","options":["ro"]}]}}}'
     ;;
   *"inspect aaa222 -o json"*)
     echo '{"status":{"id":"aaa222","metadata":{"name":"worker"},"podSandboxId":"pod2","image":{"image":"example/worker:1"},"imageRef":"sha256:worker","state":"CONTAINER_EXITED"},"info":{}}'

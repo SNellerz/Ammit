@@ -1,9 +1,14 @@
 package docker
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -65,6 +70,49 @@ func TestClientNegotiatesDownAndDecodesInfoAndImage(t *testing.T) {
 	}
 	if got := strings.Join(requested, ","); !strings.Contains(got, "/v1.41/info") {
 		t.Fatalf("client did not negotiate to daemon API: %s", got)
+	}
+}
+
+func TestNewLoadsTLSClientCertificateAndNegotiatesUp(t *testing.T) {
+	var path string
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("API-Version", "1.99")
+		path = r.URL.Path
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	server.TLS = &tls.Config{ClientAuth: tls.RequireAnyClientCert}
+	server.StartTLS()
+	defer server.Close()
+
+	// The test server's key pair doubles as the client certificate.
+	pair := server.TLS.Certificates[0]
+	key, err := x509.MarshalPKCS8PrivateKey(pair.PrivateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	certificate := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: pair.Certificate[0]})
+	for name, data := range map[string][]byte{
+		"ca.pem": certificate, "cert.pem": certificate,
+		"key.pem": pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: key}),
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("AMMIT_INSECURE_DOCKER_HOST", "")
+	t.Setenv("DOCKER_CERT_PATH", dir)
+
+	client, err := New("tcp://" + strings.TrimPrefix(server.URL, "https://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// No Ping: the first request must negotiate by itself.
+	if _, err := client.Info(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if path != "/"+maxAPIVersion+"/info" {
+		t.Fatalf("request path = %q", path)
 	}
 }
 

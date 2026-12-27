@@ -11,6 +11,8 @@ sidebar_label: Environment variables
 |---|---|
 | `DOCKER_HOST` | Docker socket or remote daemon endpoint |
 | `AMMIT_INSECURE_DOCKER_HOST=1` | Explicitly allow plain HTTP Docker hosts |
+| `DOCKER_CERT_PATH` | Directory holding `ca.pem`, `cert.pem`, and `key.pem` for a TLS daemon |
+| `DOCKER_TLS_VERIFY` | Use TLS certificates from `~/.docker` when `DOCKER_CERT_PATH` is unset |
 | `AMMIT_MASK_ENV=strict` | Mask every non-empty environment value |
 | `AMMIT_ENV_MASK=A,B` | Keys to always mask |
 | `AMMIT_ENV_UNMASK=C,D` | Keys to never mask |
@@ -21,11 +23,13 @@ sidebar_label: Environment variables
 
 Ammit masks values whose key looks secret-related, including names containing
 `SECRET`, `PASSWORD`, `TOKEN`, `KEY`, `CREDENTIAL`, `PASSWD`, `PWD`, `PRIVATE`,
-`AUTH`, `SESSION`, or `COOKIE`.
+`AUTH`, `SESSION`, `COOKIE`, `DSN`, `DATABASE_URL`, or `CONNECTION_STRING`. In
+other values and in the entrypoint and command it also masks credentials inside
+URLs, secret-looking assignments and flags, and `Authorization` headers.
 
 Masking applies to CLI `config` output and the MCP `get-config` tool. It reduces
-accidental disclosure, but does not replace keeping secrets out of process
-environments.
+accidental disclosure, but it is a heuristic: treat the output as sensitive and
+keep secrets out of process environments and arguments.
 
 ## Strict masking
 

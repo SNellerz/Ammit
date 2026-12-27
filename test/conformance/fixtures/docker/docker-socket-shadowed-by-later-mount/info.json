@@ -1,0 +1,20 @@
+{
+  "ServerVersion": "synthetic",
+  "SecurityOptions": [
+    "name=apparmor",
+    "name=seccomp,profile=builtin",
+    "name=cgroupns"
+  ],
+  "CgroupVersion": "2",
+  "CgroupDriver": "systemd",
+  "DefaultRuntime": "runc",
+  "Runtimes": {
+    "runc": {
+      "path": "runc"
+    }
+  },
+  "LiveRestoreEnabled": true,
+  "Swarm": {
+    "LocalNodeState": "inactive"
+  }
+}

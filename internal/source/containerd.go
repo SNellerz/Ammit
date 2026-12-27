@@ -1,7 +1,6 @@
 package source
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -20,6 +19,7 @@ type ContainerdCollector struct {
 	Ruleset      string
 	Command      string
 	Endpoint     string
+	Timeout      time.Duration
 }
 
 type criContainers struct {
@@ -66,22 +66,24 @@ type criInfo struct {
 	ImageID     string `json:"imageID"`
 	Runtime     string `json:"runtimeType"`
 	Sandbox     string `json:"sandboxID"`
-	RuntimeSpec struct {
+	RuntimeSpec *struct {
 		Process struct {
-			User struct {
-				UID int64 `json:"uid"`
-			} `json:"user"`
+			User *struct {
+				UID *int64 `json:"uid"`
+			} `json:"user,omitempty"`
 			Env          []string `json:"env"`
-			Capabilities struct {
+			Capabilities *struct {
 				Bounding  []string `json:"bounding"`
 				Effective []string `json:"effective"`
 				Permitted []string `json:"permitted"`
 				Ambient   []string `json:"ambient"`
-			} `json:"capabilities"`
+			} `json:"capabilities,omitempty"`
 		} `json:"process"`
+		Root *struct {
+			Readonly *bool `json:"readonly,omitempty"`
+		} `json:"root,omitempty"`
 		Linux struct {
-			ReadonlyRootfs bool `json:"readonlyRootfs"`
-			Namespaces     []struct {
+			Namespaces []struct {
 				Type string `json:"type"`
 				Path string `json:"path"`
 			} `json:"namespaces"`
@@ -101,15 +103,13 @@ type criInfo struct {
 			Source      string   `json:"source"`
 			Options     []string `json:"options"`
 		} `json:"mounts"`
-	} `json:"runtimeSpec"`
+	} `json:"runtimeSpec,omitempty"`
 }
 
 func (c *ContainerdCollector) Kind() snapshot.SourceKind { return snapshot.SourceContainerd }
 
 func (c *ContainerdCollector) Resolve(ctx context.Context, target string, _ ResolveOptions) ([]snapshot.TargetRef, error) {
-	if strings.HasPrefix(target, "containerd://") {
-		target = strings.TrimPrefix(target, "containerd://")
-	}
+	target = strings.TrimPrefix(target, "containerd://")
 	containers, err := c.list(ctx)
 	if err != nil {
 		return nil, err
@@ -173,23 +173,27 @@ func (c *ContainerdCollector) Collect(ctx context.Context, target snapshot.Targe
 		target.Name = status.Metadata.Name
 	}
 	var info criInfo
-	infoAvailable := len(inspection.Info) > 0 && string(inspection.Info) != "null"
-	if infoAvailable {
-		if err := json.Unmarshal(inspection.Info, &info); err != nil {
-			// Older crictl versions wrap info as a map of JSON-encoded values.
+	if len(inspection.Info) > 0 && string(inspection.Info) != "null" {
+		_ = json.Unmarshal(inspection.Info, &info)
+		// Older crictl versions wrap info as a map of JSON-encoded values.
+		if info.RuntimeSpec == nil {
 			var wrapped map[string]json.RawMessage
-			if wrappedErr := json.Unmarshal(inspection.Info, &wrapped); wrappedErr == nil {
+			if err := json.Unmarshal(inspection.Info, &wrapped); err == nil {
 				for _, value := range wrapped {
 					var encoded string
 					if json.Unmarshal(value, &encoded) == nil {
-						_ = json.Unmarshal([]byte(encoded), &info)
+						var wrappedInfo criInfo
+						if json.Unmarshal([]byte(encoded), &wrappedInfo) == nil && wrappedInfo.RuntimeSpec != nil {
+							info = wrappedInfo
+							break
+						}
 					}
 				}
 			}
 		}
 	}
 	image := c.image(ctx, status.ImageRef)
-	return c.snapshot(target, status, info, infoAvailable, image, time.Now().UTC()), nil
+	return c.snapshot(target, status, info, image, time.Now().UTC()), nil
 }
 
 func (c *ContainerdCollector) list(ctx context.Context) ([]criContainer, error) {
@@ -247,12 +251,8 @@ func (c *ContainerdCollector) run(ctx context.Context, args ...string) ([]byte, 
 	if endpoint := strings.TrimSpace(c.Endpoint); endpoint != "" {
 		args = append([]string{"--runtime-endpoint", endpoint}, args...)
 	}
-	cmd := exec.CommandContext(ctx, path, args...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	output, err := cmd.Output()
+	output, detail, err := runCommand(ctx, c.Timeout, path, args...)
 	if err != nil {
-		detail := strings.TrimSpace(stderr.String())
 		if detail != "" {
 			return nil, fmt.Errorf("crictl %s: %s", args[0], detail)
 		}
@@ -261,40 +261,65 @@ func (c *ContainerdCollector) run(ctx context.Context, args ...string) ([]byte, 
 	return output, nil
 }
 
-func (c *ContainerdCollector) snapshot(target snapshot.TargetRef, status criContainer, info criInfo, infoAvailable bool, image *snapshot.Image, collectedAt time.Time) snapshot.Snapshot {
-	env := redactCRIEnvironment(info.RuntimeSpec.Process.Env)
-	mounts := make([]snapshot.Mount, 0, len(info.RuntimeSpec.Mounts))
-	for _, mount := range info.RuntimeSpec.Mounts {
-		readOnly := false
-		for _, option := range mount.Options {
-			if option == "ro" {
-				readOnly = true
-			}
+func (c *ContainerdCollector) snapshot(target snapshot.TargetRef, status criContainer, info criInfo, image *snapshot.Image, collectedAt time.Time) snapshot.Snapshot {
+	infoAvailable := info.RuntimeSpec != nil
+	spec := info.RuntimeSpec
+	var env []snapshot.EnvironmentValue
+	var mounts []snapshot.Mount
+	var devices []snapshot.Device
+	if infoAvailable {
+		env = redactCRIEnvironment(spec.Process.Env)
+		if spec.Mounts != nil {
+			mounts = make([]snapshot.Mount, 0, len(spec.Mounts))
 		}
-		mounts = append(mounts, snapshot.Mount{
-			Type: mount.Type, Source: mount.Source, Destination: mount.Destination,
-			Mode: strings.Join(mount.Options, ","), ReadOnly: readOnly,
-		})
+		for _, mount := range spec.Mounts {
+			readOnly := false
+			for _, option := range mount.Options {
+				if option == "ro" {
+					readOnly = true
+				}
+			}
+			mounts = append(mounts, snapshot.Mount{
+				Type: mount.Type, Source: mount.Source, Destination: mount.Destination,
+				Mode: strings.Join(mount.Options, ","), ReadOnly: readOnly,
+			})
+		}
+		if spec.Linux.Devices != nil {
+			devices = make([]snapshot.Device, 0, len(spec.Linux.Devices))
+		}
+		for _, device := range spec.Linux.Devices {
+			devices = append(devices, snapshot.Device{
+				HostPath: device.Path, ContainerPath: device.Path, Permissions: device.Permissions,
+			})
+		}
 	}
-	devices := make([]snapshot.Device, 0, len(info.RuntimeSpec.Linux.Devices))
-	for _, device := range info.RuntimeSpec.Linux.Devices {
-		devices = append(devices, snapshot.Device{
-			HostPath: device.Path, ContainerPath: device.Path, Permissions: device.Permissions,
-		})
-	}
-	namespaces := map[string]string{}
-	for _, namespace := range info.RuntimeSpec.Linux.Namespaces {
-		namespaces[namespace.Type] = namespace.Path
+	var namespaces map[string]string
+	observedNamespaces := map[string]bool{}
+	if infoAvailable {
+		namespaces = map[string]string{}
+		for _, namespaceType := range []string{"pid", "network", "ipc", "uts", "user", "cgroup"} {
+			namespaces[namespaceType] = "host"
+		}
+		for _, namespace := range spec.Linux.Namespaces {
+			namespaces[namespace.Type] = namespace.Path
+			observedNamespaces[namespace.Type] = true
+		}
 	}
 	user := ""
-	if infoAvailable {
-		user = fmt.Sprintf("%d", info.RuntimeSpec.Process.User.UID)
+	uidAvailable := infoAvailable && spec.Process.User != nil && spec.Process.User.UID != nil
+	if uidAvailable {
+		user = fmt.Sprintf("%d", *spec.Process.User.UID)
+	}
+	readonlyAvailable := infoAvailable && spec.Root != nil && spec.Root.Readonly != nil
+	readonly := false
+	if readonlyAvailable {
+		readonly = *spec.Root.Readonly
 	}
 	workload := &snapshot.Workload{
 		Identity: status.ID, ImageRef: status.Image.Image, ImageID: status.ImageRef,
 		Runtime: info.Runtime, State: status.State, User: user,
-		ReadonlyRootFS:   info.RuntimeSpec.Linux.ReadonlyRootfs,
-		CapabilitiesAdd:  append([]string(nil), info.RuntimeSpec.Process.Capabilities.Bounding...),
+		ReadonlyRootFS:   readonly,
+		CapabilitiesAdd:  []string{},
 		CapabilitiesDrop: []string{}, Namespaces: namespaces, Mounts: mounts, Devices: devices,
 		Environment: env,
 	}
@@ -302,13 +327,14 @@ func (c *ContainerdCollector) snapshot(target snapshot.TargetRef, status criCont
 		criObserved("workload.identity", status.ID),
 		criObserved("workload.image_ref", status.Image.Image),
 		criObserved("workload.state", status.State),
-		criObserved("workload.runtime", info.Runtime),
-		criObserved("workload.namespaces", namespaces),
 		criUnsupported("workload.ports"),
 		criUnsupported("workload.publish_all_ports"),
 		criUnsupported("workload.extra_hosts"),
 		criUnsupported("workload.log_driver"),
 		criUnsupported("workload.resources"),
+		criUnsupported("workload.resources.pids"),
+		criUnsupported("workload.resources.memory"),
+		criUnsupported("workload.resources.oom_kill"),
 		criUnsupported("workload.security_options"),
 		criUnsupported("workload.apparmor_profile"),
 		criUnsupported("workload.sysctls"),
@@ -322,22 +348,59 @@ func (c *ContainerdCollector) snapshot(target snapshot.TargetRef, status criCont
 		criUnsupported("host.insecure_registries"),
 		criUnsupported("host.swarm_state"),
 	}
-	if infoAvailable {
+	if info.Runtime != "" {
+		observations = append(observations, criObserved("workload.runtime", info.Runtime))
+	} else {
+		observations = append(observations, criUnsupported("workload.runtime"))
+	}
+	if !infoAvailable {
 		observations = append(observations,
-			criObserved("workload.user", user),
-			criObserved("workload.capabilities", info.RuntimeSpec.Process.Capabilities.Bounding),
-			criObserved("workload.readonly_rootfs", info.RuntimeSpec.Linux.ReadonlyRootfs),
-			criObserved("workload.mounts", len(mounts)),
+			criUnsupportedLow("workload.user"), criUnsupportedLow("workload.capabilities"),
+			criUnsupportedLow("workload.readonly_rootfs"), criUnsupportedLow("workload.mounts"),
+			criUnsupportedLow("workload.namespaces"), criUnsupportedLow("workload.devices"),
+			criUnsupportedLow("workload.environment"), criUnsupportedLow("workload.masked_paths"),
+			criUnsupportedLow("workload.readonly_paths"))
+	} else {
+		if uidAvailable {
+			observations = append(observations, criObserved("workload.user", user))
+		} else {
+			observations = append(observations, criUnsupported("workload.user"))
+		}
+		if spec.Process.Capabilities != nil && spec.Process.Capabilities.Bounding != nil {
+			observations = append(observations, criObserved("workload.capabilities", map[string][]string{
+				"add": []string{}, "drop": []string{},
+			}))
+		} else {
+			observations = append(observations, criUnsupported("workload.capabilities"))
+		}
+		if readonlyAvailable {
+			observations = append(observations, criObserved("workload.readonly_rootfs", readonly))
+		} else {
+			observations = append(observations, criUnsupported("workload.readonly_rootfs"))
+		}
+		if spec.Mounts != nil {
+			observations = append(observations, criObserved("workload.mounts", len(mounts)))
+		} else {
+			observations = append(observations, criUnsupported("workload.mounts"))
+		}
+		observations = append(observations,
 			criObserved("workload.devices", len(devices)),
 			criObserved("workload.environment", len(env)),
-			criObserved("workload.masked_paths", len(info.RuntimeSpec.Linux.MaskedPaths)),
-			criObserved("workload.readonly_paths", len(info.RuntimeSpec.Linux.ReadonlyPaths)))
-	} else {
-		observations = append(observations,
-			criUnsupported("workload.user"), criUnsupported("workload.capabilities"),
-			criUnsupported("workload.readonly_rootfs"), criUnsupported("workload.mounts"),
-			criUnsupported("workload.devices"), criUnsupported("workload.environment"),
-			criUnsupported("workload.masked_paths"), criUnsupported("workload.readonly_paths"))
+			criObserved("workload.masked_paths", len(spec.Linux.MaskedPaths)),
+			criObserved("workload.readonly_paths", len(spec.Linux.ReadonlyPaths)))
+		namespacesInferred := false
+		for namespaceType := range namespaces {
+			if !observedNamespaces[namespaceType] {
+				namespacesInferred = true
+				break
+			}
+		}
+		if namespacesInferred {
+			observations = append(observations, criInferred("workload.namespaces", namespaces,
+				"OCI namespaces omitted from the runtime spec inherit the host namespaces"))
+		} else {
+			observations = append(observations, criObserved("workload.namespaces", namespaces))
+		}
 	}
 	if image != nil {
 		observations = append(observations,
@@ -348,7 +411,7 @@ func (c *ContainerdCollector) snapshot(target snapshot.TargetRef, status criCont
 			criUnsupported("image.id"), criUnsupported("image.reference"),
 			criUnsupported("image.user"), criUnsupported("image.created"))
 	}
-	return snapshot.Snapshot{
+	snap := snapshot.Snapshot{
 		Target: target, Workload: workload, Image: image, Observations: observations,
 		Coverage: snapshot.BuildCoverage(observations),
 		Provenance: snapshot.Provenance{
@@ -357,6 +420,10 @@ func (c *ContainerdCollector) snapshot(target snapshot.TargetRef, status criCont
 			RulesetVersion: c.Ruleset,
 		},
 	}
+	if !infoAvailable {
+		snap.Coverage.Confidence = snapshot.ConfidenceLow
+	}
+	return snap
 }
 
 func redactCRIEnvironment(values []string) []snapshot.EnvironmentValue {
@@ -384,8 +451,21 @@ func criObserved(field string, value any) snapshot.Observation {
 func criUnsupported(field string) snapshot.Observation {
 	return snapshot.Observation{
 		Field: field, State: snapshot.ObservationNotRequested,
-		Source: "crictl", Confidence: snapshot.ConfidenceLow,
+		Source: "crictl", Confidence: snapshot.ConfidenceMedium,
 		Detail: "field is unavailable from the selected CRI response",
+	}
+}
+
+func criUnsupportedLow(field string) snapshot.Observation {
+	observation := criUnsupported(field)
+	observation.Confidence = snapshot.ConfidenceLow
+	return observation
+}
+
+func criInferred(field string, value any, detail string) snapshot.Observation {
+	return snapshot.Observation{
+		Field: field, State: snapshot.ObservationInferred, Value: value,
+		Source: "crictl", Confidence: snapshot.ConfidenceMedium, Detail: detail,
 	}
 }
 

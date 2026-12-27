@@ -22,11 +22,12 @@ curl -fsSL https://raw.githubusercontent.com/SNellerz/Ammit/main/install.sh | ba
 ```
 
 The installer verifies the downloaded artifact against the release SHA-256
-manifest. When `cosign` is installed, opt into keyless signature verification:
+manifest. To also verify the keyless signature, install `cosign` v3 or later and
+set the variable for `bash`, the process that runs the installer:
 
 ```sh
-AMMIT_VERIFY_SIGNATURE=1 \
-  curl -fsSL https://raw.githubusercontent.com/SNellerz/Ammit/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/SNellerz/Ammit/main/install.sh \
+  | AMMIT_VERIFY_SIGNATURE=1 bash
 ```
 
 ## Published container images

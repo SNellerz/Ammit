@@ -1,0 +1,18 @@
+{
+  "ServerVersion": "synthetic",
+  "SecurityOptions": [
+    "name=seccomp,profile=default",
+    "name=rootless"
+  ],
+  "CgroupVersion": "2",
+  "CgroupDriver": "systemd",
+  "DefaultRuntime": "crun",
+  "Runtimes": {
+    "crun": {
+      "path": "/usr/bin/crun"
+    }
+  },
+  "Swarm": {
+    "LocalNodeState": "inactive"
+  }
+}

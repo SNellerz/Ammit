@@ -34,6 +34,17 @@ ammit --host unix:///run/user/1000/docker.sock ls
 DOCKER_HOST=tcp://docker.example:2376 ammit ls
 ```
 
+`tcp://` hosts use TLS and the server certificate is always verified. For a
+daemon that requires client certificates or uses a private CA, point
+`DOCKER_CERT_PATH` at the directory holding `ca.pem`, `cert.pem`, and
+`key.pem`:
+
+```sh
+DOCKER_HOST=tcp://docker.example:2376 \
+DOCKER_CERT_PATH="$HOME/.docker" \
+  ammit ls
+```
+
 Plain HTTP is blocked by default. Opt in only on an explicitly trusted network:
 
 ```sh

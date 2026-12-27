@@ -108,13 +108,17 @@ func defaultInputs(id string) []InputRequirement {
 	case id == "AMMIT-SECOPT-006":
 		return require("workload.sysctls")
 	case id == "AMMIT-SECOPT-007":
-		return require("workload.apparmor_profile")
+		return require("workload.apparmor_profile", "host.security_options")
 	case strings.HasPrefix(id, "AMMIT-SECOPT-"):
 		return require("workload.security_options")
 	case strings.HasPrefix(id, "AMMIT-NS-"):
 		return require("workload.namespaces")
-	case strings.HasPrefix(id, "AMMIT-RES-"):
-		return require("workload.resources")
+	case id == "AMMIT-RES-001":
+		return require("workload.resources.pids")
+	case id == "AMMIT-RES-002":
+		return require("workload.resources.oom_kill")
+	case id == "AMMIT-RES-003":
+		return require("workload.resources.memory")
 	case id == "AMMIT-NET-001":
 		return require("workload.namespaces")
 	case id == "AMMIT-NET-002":
@@ -126,7 +130,7 @@ func defaultInputs(id string) []InputRequirement {
 	case id == "AMMIT-LOG-001":
 		return require("workload.log_driver")
 	case id == "AMMIT-RT-001":
-		return require("workload.runtime")
+		return require("workload.runtime", "host.runtime")
 	case id == "AMMIT-ENV-001":
 		return require("workload.environment")
 	case id == "AMMIT-IMG-001":

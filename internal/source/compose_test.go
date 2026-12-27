@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SNellerz/Ammit/internal/snapshot"
 )
@@ -66,6 +67,57 @@ func TestComposeCollectorReportsMissingService(t *testing.T) {
 	_, err := collector.Resolve(t.Context(), "compose.yaml", ResolveOptions{Selector: "missing"})
 	if err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Fatalf("missing service accepted: %v", err)
+	}
+}
+
+func TestComposeSnapshotNormalizesRenderedShapesAndAvailability(t *testing.T) {
+	var service composeService
+	if err := json.Unmarshal([]byte(`{
+			"image":"example/edge:1",
+			"devices":[
+				"/dev/fuse:/dev/fuse:rwm",
+				{"source":"/dev/mem","target":"/dev/mem","permissions":"r"}
+			],
+			"extra_hosts":["gateway=host-gateway"],
+			"pids_limit":64,
+			"mem_limit":"67108864",
+			"ports":[{"target":8080,"published":"8080","protocol":"tcp"}]
+		}`), &service); err != nil {
+		t.Fatal(err)
+	}
+	snap := (&ComposeCollector{}).snapshot(snapshot.TargetRef{Name: "edge"}, "demo", service, time.Now())
+	if len(snap.Workload.Devices) != 2 || snap.Workload.Devices[1].HostPath != "/dev/mem" || snap.Workload.Devices[1].Permissions != "r" {
+		t.Fatalf("devices not normalized: %+v", snap.Workload.Devices)
+	}
+	if len(snap.Workload.ExtraHosts) != 1 || snap.Workload.ExtraHosts[0] != "gateway=host-gateway" {
+		t.Fatalf("extra hosts not normalized: %+v", snap.Workload.ExtraHosts)
+	}
+	if snap.Workload.Resources.PIDs == nil || *snap.Workload.Resources.PIDs != 64 || snap.Workload.Resources.MemoryBytes != 67108864 {
+		t.Fatalf("service limits not normalized: %+v", snap.Workload.Resources)
+	}
+	if len(snap.Workload.Ports) != 1 || snap.Workload.Ports[0].Host != "8080" {
+		t.Fatalf("published port not normalized: %+v", snap.Workload.Ports)
+	}
+	for _, field := range []string{"workload.user", "workload.masked_paths", "workload.readonly_paths"} {
+		found := false
+		for _, observation := range snap.Observations {
+			if observation.Field == field {
+				found = true
+				if observation.State != snapshot.ObservationUnsupported {
+					t.Fatalf("%s availability: %+v", field, observation)
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("%s observation missing", field)
+		}
+	}
+}
+
+func TestNormalizeComposeExtraHostsMap(t *testing.T) {
+	hosts := normalizeComposeExtraHosts(json.RawMessage(`{"gateway":"host-gateway"}`))
+	if len(hosts) != 1 || hosts[0] != "gateway=host-gateway" {
+		t.Fatalf("map extra hosts not normalized: %v", hosts)
 	}
 }
 
