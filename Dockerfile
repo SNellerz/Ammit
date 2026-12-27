@@ -24,7 +24,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
 # ---- Trivy-enabled runtime stage ----
 # This target deliberately uses an explicit Trivy release tag rather than
 # floating "latest". It keeps Trivy on PATH while ammit remains non-root.
-FROM aquasec/trivy:0.67.2@sha256:e2b22eac59c02003d8749f5b8d9bd073b62e30fefaef5b7c8371204e0a4b0c08 AS ammit-trivy
+FROM aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 AS ammit-trivy
 
 LABEL org.opencontainers.image.title="ammit-trivy" \
       org.opencontainers.image.description="ammit with the Trivy CLI for --cve image scans." \
