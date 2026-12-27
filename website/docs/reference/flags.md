@@ -18,10 +18,16 @@ ammit --cve scan api
 |---|---|
 | `-H, --host <endpoint>` | Select the Docker endpoint |
 | `--no-color` | Disable ANSI color |
-| `--format <format>` | `text`, `json`, `json-compact`, or `sarif` |
+| `--source <source>` | Audit source: `docker`, `podman`, `oci`, `compose`, or `containerd` |
+| `--selector <service>` | Select one Compose service |
+| `--cri-endpoint <endpoint>` | Select the CRI runtime endpoint |
+| `--namespace <namespace>` | Select the Kubernetes namespace |
+| `--context <context>` | Select the Kubernetes context |
+| `--kubeconfig <path>` | Select a kubeconfig file |
+| `--format <format>` | `text`, `json`, `json-compact`, `ai`, or `sarif` |
 | `--json` | Alias for `--format json` |
 | `--policy <path>` | Load an explicit policy file |
-| `--all` | Scan every container with `scan` |
+| `--all` | Scan or audit every container |
 | `--min-severity <level>` | Hide lower-impact findings |
 | `--no-pass` | Omit passing checks |
 | `--fail-on <level>` | Exit `20` for an active finding at or above the threshold |

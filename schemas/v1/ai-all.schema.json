@@ -1,0 +1,463 @@
+{
+  "$id": "https://snellerz.github.io/Ammit/schemas/v1/ai-all.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "command": {
+      "type": "string"
+    },
+    "coverage": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "type": "string"
+        },
+        "domains": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "confidence": {
+                "type": "string"
+              },
+              "domain": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "integer"
+              },
+              "missing_fields": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "observed": {
+                "type": "integer"
+              },
+              "state": {
+                "enum": [
+                  "complete",
+                  "partial",
+                  "unsupported",
+                  "error",
+                  "not_requested"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "confidence",
+              "domain",
+              "fields",
+              "observed",
+              "state"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "overall": {
+          "type": "string"
+        },
+        "unknowns": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "confidence": {
+                "enum": [
+                  "definitive",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "observed",
+                  "inferred",
+                  "absent",
+                  "unsupported",
+                  "error",
+                  "not_requested",
+                  "not_applicable"
+                ],
+                "type": "string"
+              },
+              "value": {}
+            },
+            "required": [
+              "confidence",
+              "field",
+              "state"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "confidence",
+        "domains",
+        "overall"
+      ],
+      "type": "object"
+    },
+    "policy": {
+      "additionalProperties": false,
+      "properties": {
+        "fail_on": {
+          "type": "string"
+        },
+        "failed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "fail_on",
+        "failed"
+      ],
+      "type": "object"
+    },
+    "results": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "attack_paths": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "confidence": {
+                  "enum": [
+                    "definitive",
+                    "high",
+                    "medium",
+                    "low"
+                  ],
+                  "type": "string"
+                },
+                "edges": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "confidence": {
+                        "enum": [
+                          "definitive",
+                          "high",
+                          "medium",
+                          "low"
+                        ],
+                        "type": "string"
+                      },
+                      "detail": {
+                        "type": "string"
+                      },
+                      "from": {
+                        "type": "string"
+                      },
+                      "rule_id": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "confidence",
+                      "detail",
+                      "from",
+                      "to"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "finding_ids": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "impact": {
+                  "type": "string"
+                },
+                "nodes": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "finding_ids": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "description",
+                      "id",
+                      "kind"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "severity": {
+                  "enum": [
+                    "CRITICAL",
+                    "HIGH",
+                    "MEDIUM",
+                    "LOW",
+                    "INFO"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "confidence",
+                "edges",
+                "finding_ids",
+                "id",
+                "impact",
+                "nodes",
+                "severity"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "command": {
+            "type": "string"
+          },
+          "confidence": {
+            "enum": [
+              "definitive",
+              "high",
+              "medium",
+              "low"
+            ],
+            "type": "string"
+          },
+          "coverage": {
+            "enum": [
+              "complete",
+              "partial",
+              "unsupported",
+              "error",
+              "not_requested"
+            ],
+            "type": "string"
+          },
+          "findings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "confidence": {
+                  "type": "string"
+                },
+                "evidence": {
+                  "additionalProperties": {},
+                  "type": "object"
+                },
+                "fix": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "severity": {
+                  "enum": [
+                    "CRITICAL",
+                    "HIGH",
+                    "MEDIUM",
+                    "LOW",
+                    "INFO"
+                  ],
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "why": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "severity",
+                "status",
+                "why"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "next_actions": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "arguments": {
+                  "additionalProperties": {},
+                  "type": "object"
+                },
+                "tool": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "tool"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "policy": {
+            "additionalProperties": false,
+            "properties": {
+              "fail_on": {
+                "type": "string"
+              },
+              "failed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "fail_on",
+              "failed"
+            ],
+            "type": "object"
+          },
+          "schema_version": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "unknowns": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "confidence": {
+                  "enum": [
+                    "definitive",
+                    "high",
+                    "medium",
+                    "low"
+                  ],
+                  "type": "string"
+                },
+                "detail": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "state": {
+                  "enum": [
+                    "observed",
+                    "inferred",
+                    "absent",
+                    "unsupported",
+                    "error",
+                    "not_requested",
+                    "not_applicable"
+                  ],
+                  "type": "string"
+                },
+                "value": {}
+              },
+              "required": [
+                "confidence",
+                "field",
+                "state"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "verdict": {
+            "enum": [
+              "WORTHY",
+              "WEIGHED",
+              "DEVOURED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "command",
+          "confidence",
+          "coverage",
+          "findings",
+          "schema_version",
+          "source",
+          "target",
+          "tool",
+          "verdict"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "schema_version": {
+      "type": "string"
+    },
+    "summary": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "type": "object"
+    },
+    "tool": {
+      "type": "string"
+    },
+    "verdict": {
+      "enum": [
+        "WORTHY",
+        "WEIGHED",
+        "DEVOURED"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "command",
+    "coverage",
+    "results",
+    "schema_version",
+    "summary",
+    "tool",
+    "verdict"
+  ],
+  "title": "ammit ai-all report",
+  "type": "object"
+}

@@ -6,7 +6,7 @@ Ammit is a zero-dependency Go CLI for inspecting and judging Docker container se
 
 ```bash
 go install github.com/SNellerz/Ammit/cmd/ammit@latest
-ammit --format json-compact scan api
+ammit audit api --format ai
 ```
 
 Release metadata is available without Docker:
@@ -25,14 +25,22 @@ Run non-interactively with an explicit output format. JSON goes to stdout; error
 - Schemas: `schemas/v1/*.schema.json`, with an `envelope` schema plus each command payload.
 - Published base URL: `https://raw.githubusercontent.com/SNellerz/Ammit/main/schemas/v1/`
 - MCP: run `ammit mcp` as a newline-delimited JSON-RPC 2.0 stdio server. MCP stdout is protocol-only.
+- OCI: `ammit audit --source oci ./image-layout --format ai` requires no Docker daemon and also accepts OCI tar archives.
+- Podman: `ammit audit --source podman api --format ai` uses `CONTAINER_HOST`, an explicit `--host`, or the rootless Podman socket.
+- Compose: `ammit audit --source compose compose.yaml --format ai` uses normalized `docker compose config --format json`; live-runtime settings remain unknown.
+- containerd/CRI: `ammit audit --source containerd api --format ai` uses read-only `crictl`; configure a socket with `--cri-endpoint`.
+- Kubernetes: `ammit audit --source kubernetes api-abc --namespace prod --format ai` uses read-only `kubectl`; Secret values are never returned.
+- Attack paths: `ammit attack-paths api --format json-compact` derives bounded, evidence-backed paths; MCP exposes the same operation as `attack-paths`.
+- Baselines: `ammit audit <target> --save-baseline before.json`, `ammit diff before.json after.json`, and `ammit verify-remediation <target> --baseline before.json --finding ID`.
+- Standards/conformance: use stable rule IDs, `ammit standards --format json-compact`, and the synthetic `test/conformance/corpus.json`. Mapping does not imply certification.
 
 The MCP tools are `list`, `get-config`, `scan-container`, `scan-all`,
-`scan-host`, `explain-rule`, `stats`, and `recommend`. They are read-only by
-construction: Docker calls are GET-only. `get-config` applies the normal
+`scan-host`, `audit`, `coverage`, `explain-rule`, `stats`, and `recommend`.
+They are read-only by construction: Docker calls are GET-only. `get-config` applies the normal
 environment masking policy to every returned environment value. MCP resources
 include the Phase 6 schemas and per-rule documentation.
 
-JSON output is additive until 1.0. A finding's `severity` is its stable default impact and `status` indicates `fail`, `pass`, `info`, `suppressed`, or `error`.
+JSON output is additive until 1.0. A finding's `severity` is its stable default impact and `status` indicates `fail`, `pass`, `info`, `suppressed`, `error`, or `unknown`. Canonical audits use `unknown` when required evidence is unavailable; absent evidence must not be interpreted as a pass.
 
 ## Exit codes
 

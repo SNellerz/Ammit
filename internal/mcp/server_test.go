@@ -27,9 +27,27 @@ func (b stubBackend) ScanContainer(context.Context, string, ScanOptions) (any, e
 }
 func (b stubBackend) ScanAll(context.Context, ScanOptions) (any, error)  { return b.call("scan-all") }
 func (b stubBackend) ScanHost(context.Context, ScanOptions) (any, error) { return b.call("scan-host") }
-func (b stubBackend) ExplainRule(context.Context, string) (any, error)   { return b.call("explain-rule") }
-func (b stubBackend) Stats(context.Context, string) (any, error)         { return b.call("stats") }
-func (b stubBackend) Recommend(context.Context, string) (any, error)     { return b.call("recommend") }
+func (b stubBackend) Audit(context.Context, string, ScanOptions) (any, error) {
+	return b.call("audit")
+}
+func (b stubBackend) Coverage(context.Context, string, ScanOptions) (any, error) {
+	return b.call("coverage")
+}
+func (b stubBackend) AttackPaths(context.Context, string, ScanOptions) (any, error) {
+	return b.call("attack-paths")
+}
+func (b stubBackend) PlanRemediation(context.Context, string, string, ScanOptions) (any, error) {
+	return b.call("plan-remediation")
+}
+func (b stubBackend) VerifyRemediation(context.Context, string, string, string, ScanOptions) (any, error) {
+	return b.call("verify-remediation")
+}
+func (b stubBackend) CompareAudits(context.Context, string, string, ScanOptions) (any, error) {
+	return b.call("compare-audits")
+}
+func (b stubBackend) ExplainRule(context.Context, string) (any, error) { return b.call("explain-rule") }
+func (b stubBackend) Stats(context.Context, string) (any, error)       { return b.call("stats") }
+func (b stubBackend) Recommend(context.Context, string) (any, error)   { return b.call("recommend") }
 
 func TestServeProtocolRoundTrip(t *testing.T) {
 	requests := strings.Join([]string{
@@ -43,6 +61,9 @@ func TestServeProtocolRoundTrip(t *testing.T) {
 		`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"get-config","arguments":{"target":"web"}}}`,
 		`{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"scan-container","arguments":{"target":"web","min_severity":"HIGH","include_pass":false}}}`,
 		`{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"list_containers","arguments":{}}}`,
+		`{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"audit","arguments":{"target":"web","include_pass":false}}}`,
+		`{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"coverage","arguments":{"target":"web"}}}`,
+		`{"jsonrpc":"2.0","id":12,"method":"initialize","params":{"protocolVersion":"2099-01-01","capabilities":{},"clientInfo":{"name":"future","version":"1"}}}`,
 	}, "\n") + "\n"
 
 	var stdout, stderr bytes.Buffer
@@ -56,8 +77,8 @@ func TestServeProtocolRoundTrip(t *testing.T) {
 		t.Fatalf("protocol emitted diagnostics: %q", stderr.String())
 	}
 	lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
-	if len(lines) != 9 {
-		t.Fatalf("got %d responses for 9 requests (one notification):\n%s", len(lines), stdout.String())
+	if len(lines) != 12 {
+		t.Fatalf("got %d responses for 12 requests (one notification):\n%s", len(lines), stdout.String())
 	}
 
 	var init struct {
@@ -80,7 +101,7 @@ func TestServeProtocolRoundTrip(t *testing.T) {
 		} `json:"result"`
 	}
 	decodeLine(t, lines[2], &list)
-	if len(list.Result.Tools) != 8 {
+	if len(list.Result.Tools) != 14 {
 		t.Fatalf("tool count = %d", len(list.Result.Tools))
 	}
 	names := make(map[string]bool)
@@ -93,7 +114,7 @@ func TestServeProtocolRoundTrip(t *testing.T) {
 			t.Fatalf("tool schema is not closed: %+v", tool)
 		}
 	}
-	for _, name := range []string{"list", "get-config", "scan-container", "scan-all", "scan-host", "explain-rule", "stats", "recommend"} {
+	for _, name := range []string{"list", "get-config", "scan-container", "scan-all", "scan-host", "audit", "coverage", "attack-paths", "plan-remediation", "verify-remediation", "compare-audits", "explain-rule", "stats", "recommend"} {
 		if !names[name] {
 			t.Errorf("missing tool %q", name)
 		}
@@ -124,7 +145,7 @@ func TestServeProtocolRoundTrip(t *testing.T) {
 		t.Fatalf("rule resource incomplete: %s", ruleText)
 	}
 
-	for _, i := range []int{6, 7, 8} {
+	for _, i := range []int{6, 7, 8, 9, 10} {
 		var call struct {
 			Result toolResult `json:"result"`
 		}
@@ -132,6 +153,15 @@ func TestServeProtocolRoundTrip(t *testing.T) {
 		if call.Result.IsError || len(call.Result.Content) != 1 || call.Result.StructuredContent == nil {
 			t.Fatalf("tool response %d invalid: %+v", i, call.Result)
 		}
+	}
+	var negotiated struct {
+		Result struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		} `json:"result"`
+	}
+	decodeLine(t, lines[11], &negotiated)
+	if negotiated.Result.ProtocolVersion != ProtocolVersion {
+		t.Fatalf("unsupported protocol negotiated %q", negotiated.Result.ProtocolVersion)
 	}
 }
 

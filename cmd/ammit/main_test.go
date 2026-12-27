@@ -198,6 +198,8 @@ func TestRejectsUnknownFormatAndSeverity(t *testing.T) {
 		{"--format", "xml", "help"},
 		{"--fail-on", "URGENT", "help"},
 		{"--min-severity", "PASS", "help"},
+		{"--format", "ai", "help"},
+		{"--format", "ai", "rules"},
 	} {
 		_, err := runCapture(t, args...)
 		if err == nil || errorCode(err) != errInvalidFlags {
@@ -211,12 +213,23 @@ func TestJSONCompactOmitsRenderedOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	env := decodeEnvelope(t, out)
 	if _, ok := env["output"]; ok {
 		t.Fatalf("json-compact must omit output: %v", env)
 	}
 	if env["schema_version"] != schemaVersion || env["generated_at"] == "" {
 		t.Fatalf("envelope metadata missing: %v", env)
+	}
+}
+
+func TestConformanceCommandStrict(t *testing.T) {
+	out, err := runCapture(t, "conformance", "--strict")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, `"failed": 0`) {
+		t.Fatalf("conformance failures: %s", out)
 	}
 }
 

@@ -59,6 +59,7 @@ const (
 	StatusInfo       Status = "info"
 	StatusSuppressed Status = "suppressed"
 	StatusError      Status = "error"
+	StatusUnknown    Status = "unknown"
 )
 
 // Verdict is the aggregate outcome of a scan.

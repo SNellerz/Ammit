@@ -1,0 +1,38 @@
+{
+  "$id": "https://snellerz.github.io/Ammit/schemas/v1/remediation-verification.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "detail": {
+      "type": "string"
+    },
+    "finding_id": {
+      "type": "string"
+    },
+    "outcome": {
+      "enum": [
+        "remediated",
+        "not_remediated",
+        "not_verifiable",
+        "target_changed",
+        "error"
+      ],
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    },
+    "target": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "detail",
+    "finding_id",
+    "outcome",
+    "source",
+    "target"
+  ],
+  "title": "ammit remediation-verification report",
+  "type": "object"
+}

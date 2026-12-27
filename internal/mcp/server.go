@@ -15,12 +15,20 @@ import (
 
 const ProtocolVersion = "2024-11-05"
 
+var SupportedProtocolVersions = []string{ProtocolVersion}
+
 type Backend interface {
 	List(context.Context) (any, error)
 	Config(context.Context, string) (any, error)
 	ScanContainer(context.Context, string, ScanOptions) (any, error)
 	ScanAll(context.Context, ScanOptions) (any, error)
 	ScanHost(context.Context, ScanOptions) (any, error)
+	Audit(context.Context, string, ScanOptions) (any, error)
+	Coverage(context.Context, string, ScanOptions) (any, error)
+	AttackPaths(context.Context, string, ScanOptions) (any, error)
+	PlanRemediation(context.Context, string, string, ScanOptions) (any, error)
+	VerifyRemediation(context.Context, string, string, string, ScanOptions) (any, error)
+	CompareAudits(context.Context, string, string, ScanOptions) (any, error)
 	ExplainRule(context.Context, string) (any, error)
 	Stats(context.Context, string) (any, error)
 	Recommend(context.Context, string) (any, error)
@@ -29,6 +37,12 @@ type Backend interface {
 type ScanOptions struct {
 	MinSeverity string
 	IncludePass bool
+	Source      string
+	Selector    string
+	Endpoint    string
+	Namespace   string
+	Context     string
+	Kubeconfig  string
 }
 
 type Server struct {
@@ -115,7 +129,8 @@ func (s Server) dispatch(ctx context.Context, req request) (any, *rpcError, bool
 	}
 	switch req.Method {
 	case "initialize":
-		return s.initialize(req.Params), nil, false
+		result, err := s.initialize(req.Params)
+		return result, err, false
 	case "ping":
 		return struct{}{}, nil, false
 	case "tools/list":
@@ -139,7 +154,24 @@ func (s Server) dispatch(ctx context.Context, req request) (any, *rpcError, bool
 	}
 }
 
-func (s Server) initialize(raw json.RawMessage) any {
+type initializeParams struct {
+	ProtocolVersion string          `json:"protocolVersion"`
+	Capabilities    json.RawMessage `json:"capabilities"`
+	ClientInfo      struct {
+		Name    string `json:"name"`
+		Version string `json:"version"`
+	} `json:"clientInfo"`
+}
+
+func (s Server) initialize(raw json.RawMessage) (any, *rpcError) {
+	var params initializeParams
+	if err := decodeParams(raw, &params); err != nil {
+		return nil, invalidParams(err)
+	}
+	if strings.TrimSpace(params.ProtocolVersion) == "" {
+		return nil, invalidParams(errors.New("protocolVersion is required"))
+	}
+	protocolVersion := negotiateProtocolVersion(params.ProtocolVersion)
 	name := strings.TrimSpace(s.Name)
 	if name == "" {
 		name = "ammit"
@@ -150,7 +182,7 @@ func (s Server) initialize(raw json.RawMessage) any {
 		ServerInfo      any    `json:"serverInfo"`
 		Instructions    string `json:"instructions,omitempty"`
 	}{
-		ProtocolVersion: ProtocolVersion,
+		ProtocolVersion: protocolVersion,
 		Capabilities: map[string]any{
 			"tools":     map[string]any{"listChanged": false},
 			"resources": map[string]any{"subscribe": false, "listChanged": false},
@@ -158,7 +190,17 @@ func (s Server) initialize(raw json.RawMessage) any {
 		ServerInfo: map[string]any{"name": name, "version": s.Version},
 		Instructions: "All tools are read-only. Docker Engine calls are GET-only and " +
 			"configuration environment values are masked before they are returned.",
+	}, nil
+}
+
+func negotiateProtocolVersion(requested string) string {
+	requested = strings.TrimSpace(requested)
+	for _, supported := range SupportedProtocolVersions {
+		if requested == supported {
+			return supported
+		}
 	}
+	return ProtocolVersion
 }
 
 func decodeStrict(raw []byte, dst any) error {

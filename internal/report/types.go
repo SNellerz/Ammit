@@ -1,6 +1,11 @@
 package report
 
-import "github.com/SNellerz/Ammit/internal/scan"
+import (
+	"github.com/SNellerz/Ammit/internal/attackpath"
+	"github.com/SNellerz/Ammit/internal/scan"
+	"github.com/SNellerz/Ammit/internal/snapshot"
+	"github.com/SNellerz/Ammit/internal/standards"
+)
 
 // Types in this package define the stable JSON data payloads emitted by ammit.
 
@@ -23,20 +28,33 @@ type Envelope struct {
 }
 
 type RuleCatalogEntry struct {
-	ID          string           `json:"id"`
-	Name        string           `json:"name"`
-	Title       string           `json:"title"`
-	Area        string           `json:"area"`
-	Severity    scan.Severity    `json:"severity" jsonschema:"enum=CRITICAL|HIGH|MEDIUM|LOW|INFO"`
-	Description string           `json:"description"`
-	Rationale   string           `json:"rationale"`
-	References  []string         `json:"references"`
-	Remediation scan.Remediation `json:"remediation"`
+	ID          string                  `json:"id"`
+	Name        string                  `json:"name"`
+	Title       string                  `json:"title"`
+	Area        string                  `json:"area"`
+	Severity    scan.Severity           `json:"severity" jsonschema:"enum=CRITICAL|HIGH|MEDIUM|LOW|INFO"`
+	Description string                  `json:"description"`
+	Rationale   string                  `json:"rationale"`
+	References  []string                `json:"references"`
+	Remediation scan.Remediation        `json:"remediation"`
+	Inputs      []scan.InputRequirement `json:"inputs"`
+	Standards   []standards.Mapping     `json:"standards,omitempty"`
 }
 
 type RulesReport struct {
 	Ruleset string             `json:"ruleset"`
 	Rules   []RuleCatalogEntry `json:"rules"`
+}
+
+type StandardsReport struct {
+	Standards []StandardsEntry `json:"standards"`
+	Unmapped  []string         `json:"unmapped_rule_ids,omitempty"`
+}
+
+type StandardsEntry struct {
+	RuleID   string              `json:"rule_id"`
+	RuleName string              `json:"rule_name"`
+	Mappings []standards.Mapping `json:"mappings"`
 }
 
 type ContainerRow struct {
@@ -154,7 +172,7 @@ type FindingRow struct {
 	ID          string            `json:"id"`
 	Name        string            `json:"name"`
 	Severity    string            `json:"severity"` // deprecated PASS alias; use status.
-	Status      scan.Status       `json:"status" jsonschema:"enum=fail|pass|info|suppressed|error"`
+	Status      scan.Status       `json:"status" jsonschema:"enum=fail|pass|info|suppressed|error|unknown"`
 	Check       string            `json:"check"` // deprecated alias of title; kept through 1.0.
 	Detail      string            `json:"detail"`
 	Evidence    map[string]any    `json:"evidence,omitempty"`
@@ -192,6 +210,90 @@ type ScanProvenance struct {
 	TrivyVersion   string `json:"trivy_version"`
 	RulesetVersion string `json:"ruleset_version"`
 	ScannedAt      string `json:"scanned_at"`
+}
+
+type AuditReport struct {
+	Target      string              `json:"target"`
+	Source      snapshot.SourceKind `json:"source"`
+	Name        string              `json:"name,omitempty"`
+	ContainerID string              `json:"container_id,omitempty"`
+	Image       string              `json:"image"`
+	ImageID     string              `json:"image_id"`
+	Ruleset     string              `json:"ruleset"`
+	Verdict     scan.Verdict        `json:"verdict" jsonschema:"enum=WORTHY|WEIGHED|DEVOURED"`
+	Coverage    snapshot.Coverage   `json:"coverage"`
+	Provenance  ScanProvenance      `json:"provenance"`
+	Policy      *PolicyReport       `json:"policy,omitempty"`
+	Findings    []FindingRow        `json:"findings"`
+	Summary     map[string]int      `json:"summary"`
+	CVEStatus   string              `json:"cve_status,omitempty"`
+	CVEError    string              `json:"cve_error,omitempty"`
+	AttackPaths []attackpath.Path   `json:"attack_paths,omitempty"`
+	Diff        any                 `json:"diff,omitempty"`
+}
+
+type AuditAllReport struct {
+	Results  []AuditReport     `json:"results"`
+	Summary  map[string]int    `json:"summary"`
+	Verdict  scan.Verdict      `json:"verdict" jsonschema:"enum=WORTHY|WEIGHED|DEVOURED"`
+	Coverage snapshot.Coverage `json:"coverage"`
+	Policy   *PolicyReport     `json:"policy,omitempty"`
+}
+
+type CoverageReport struct {
+	Target   string              `json:"target"`
+	Source   snapshot.SourceKind `json:"source"`
+	Coverage snapshot.Coverage   `json:"coverage"`
+	Verdict  scan.Verdict        `json:"verdict"`
+	Unknown  int                 `json:"unknown"`
+}
+
+type AIFinding struct {
+	ID         string              `json:"id"`
+	Severity   scan.Severity       `json:"severity" jsonschema:"enum=CRITICAL|HIGH|MEDIUM|LOW|INFO"`
+	Status     scan.Status         `json:"status"`
+	Why        string              `json:"why"`
+	Evidence   map[string]any      `json:"evidence,omitempty"`
+	Fix        string              `json:"fix,omitempty"`
+	Confidence snapshot.Confidence `json:"confidence,omitempty"`
+}
+
+type AIReport struct {
+	SchemaVersion string                 `json:"schema_version"`
+	Tool          string                 `json:"tool"`
+	Command       string                 `json:"command"`
+	Target        string                 `json:"target"`
+	Source        snapshot.SourceKind    `json:"source"`
+	Verdict       scan.Verdict           `json:"verdict" jsonschema:"enum=WORTHY|WEIGHED|DEVOURED"`
+	Coverage      snapshot.CoverageState `json:"coverage" jsonschema:"enum=complete|partial|unsupported|error|not_requested"`
+	Confidence    snapshot.Confidence    `json:"confidence" jsonschema:"enum=definitive|high|medium|low"`
+	Findings      []AIFinding            `json:"findings"`
+	Unknowns      []snapshot.Observation `json:"unknowns,omitempty"`
+	Policy        *PolicyReport          `json:"policy,omitempty"`
+	NextActions   []AINextAction         `json:"next_actions,omitempty"`
+	AttackPaths   []attackpath.Path      `json:"attack_paths,omitempty"`
+}
+
+type AttackPathReport struct {
+	Target string              `json:"target"`
+	Source snapshot.SourceKind `json:"source"`
+	Graph  attackpath.Graph    `json:"graph"`
+}
+
+type AINextAction struct {
+	Tool      string         `json:"tool"`
+	Arguments map[string]any `json:"arguments,omitempty"`
+}
+
+type AIAllReport struct {
+	SchemaVersion string            `json:"schema_version"`
+	Tool          string            `json:"tool"`
+	Command       string            `json:"command"`
+	Verdict       scan.Verdict      `json:"verdict" jsonschema:"enum=WORTHY|WEIGHED|DEVOURED"`
+	Coverage      snapshot.Coverage `json:"coverage"`
+	Summary       map[string]int    `json:"summary"`
+	Results       []AIReport        `json:"results"`
+	Policy        *PolicyReport     `json:"policy,omitempty"`
 }
 
 type PolicyReport struct {

@@ -7,11 +7,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SNellerz/Ammit/internal/attackpath"
 	"github.com/SNellerz/Ammit/internal/docker"
 	"github.com/SNellerz/Ammit/internal/inspect"
 	"github.com/SNellerz/Ammit/internal/policy"
 	"github.com/SNellerz/Ammit/internal/report"
 	"github.com/SNellerz/Ammit/internal/scan"
+	"github.com/SNellerz/Ammit/internal/snapshot"
+	"github.com/SNellerz/Ammit/internal/source"
+	"github.com/SNellerz/Ammit/internal/standards"
 )
 
 // This file defines the typed payloads that back both the human-readable text
@@ -41,6 +45,12 @@ type hostReport = report.HostReport
 type allReport = report.AllReport
 type ruleCatalogEntry = report.RuleCatalogEntry
 type rulesReport = report.RulesReport
+type standardsReport = report.StandardsReport
+type auditReport = report.AuditReport
+type auditAllReport = report.AuditAllReport
+type aiReport = report.AIReport
+type aiAllReport = report.AIAllReport
+type attackPathReport = report.AttackPathReport
 
 func catalogRule(rule scan.Rule) ruleCatalogEntry {
 	return ruleCatalogEntry{
@@ -53,7 +63,25 @@ func catalogRule(rule scan.Rule) ruleCatalogEntry {
 		Rationale:   rule.Rationale,
 		References:  append([]string(nil), rule.References...),
 		Remediation: rule.Remediation,
+		Inputs:      append([]scan.InputRequirement(nil), rule.Inputs...),
+		Standards:   append([]standards.Mapping(nil), rule.Standards...),
 	}
+}
+
+func collectStandards() standardsReport {
+	rules := scan.Rules()
+	result := standardsReport{Standards: []report.StandardsEntry{}, Unmapped: []string{}}
+	for _, rule := range rules {
+		if len(rule.Standards) == 0 {
+			result.Unmapped = append(result.Unmapped, rule.ID)
+			continue
+		}
+		result.Standards = append(result.Standards, report.StandardsEntry{
+			RuleID: rule.ID, RuleName: rule.Name,
+			Mappings: append([]standards.Mapping(nil), rule.Standards...),
+		})
+	}
+	return result
 }
 
 func collectRules() rulesReport {
@@ -255,14 +283,25 @@ type scanRunOptions struct {
 }
 
 func (s *session) collectScan(opts scanRunOptions) scanReport {
+	rep, _ := s.collectScanDetailed(opts)
+	return rep
+}
+
+func (s *session) collectScanDetailed(opts scanRunOptions) (scanReport, snapshot.Snapshot) {
 	var daemonInfo *docker.Info
+	var daemonErr error
 	if value, err := s.cli.Info(s.ctx); err == nil {
 		daemonInfo = value
+	} else {
+		daemonErr = err
 	}
 	var image *docker.ImageInspection
+	var imageErr error
 	if s.ins.Image != "" {
 		if value, err := s.cli.ImageInspect(s.ctx, s.ins.Image); err == nil {
 			image = value
+		} else {
+			imageErr = err
 		}
 	}
 	report := scan.Run(&scan.Target{Inspection: s.ins, Info: daemonInfo, Image: image}, scan.RunOptions{
@@ -291,11 +330,11 @@ func (s *session) collectScan(opts scanRunOptions) scanReport {
 	}
 
 	if !opts.WithCVE {
-		return rep
+		return rep, s.auditSnapshot(daemonInfo, daemonErr, image, imageErr, rep.Provenance.ScannedAt)
 	}
 	if !scan.TrivyAvailable() {
 		rep.CVEStatus = "trivy_not_found"
-		return rep
+		return rep, s.auditSnapshot(daemonInfo, daemonErr, image, imageErr, rep.Provenance.ScannedAt)
 	}
 	rep.Provenance.TrivyVersion = scan.TrivyVersion(s.ctx, opts.Trivy.Timeout)
 	imageID := s.ins.Image
@@ -306,7 +345,7 @@ func (s *session) collectScan(opts scanRunOptions) scanReport {
 	if err != nil {
 		rep.CVEStatus = "scan_failed"
 		rep.CVEError = err.Error()
-		return rep
+		return rep, s.auditSnapshot(daemonInfo, daemonErr, image, imageErr, rep.Provenance.ScannedAt)
 	}
 	activeCVEs, cves := applyPolicy(s.name(), cves, opts)
 	rows := toFindingRows(cves)
@@ -316,7 +355,21 @@ func (s *session) collectScan(opts scanRunOptions) scanReport {
 	rep.CVESummary = &summary
 	rep.Verdict = verdictForReports(rep.Verdict, activeCVEs)
 	mergePolicy(&rep.Policy, policyForFindings(opts.FailOn, activeCVEs))
-	return rep
+	return rep, s.auditSnapshot(daemonInfo, daemonErr, image, imageErr, rep.Provenance.ScannedAt)
+}
+
+func (s *session) auditSnapshot(info *docker.Info, infoErr error, image *docker.ImageInspection, imageErr error, scannedAt string) snapshot.Snapshot {
+	collectedAt, err := time.Parse(time.RFC3339, scannedAt)
+	if err != nil {
+		collectedAt = time.Now().UTC()
+	}
+	return source.ConvertDocker(s.ins, info, image, source.DockerConvertOptions{
+		Target: snapshot.TargetRef{
+			Kind: snapshot.SourceDocker, URI: "docker://" + s.ins.ID, Name: s.name(),
+		},
+		APIVersion: s.cli.APIVersion(), AmmitVersion: version, Ruleset: scan.RULESET_VERSION,
+		InfoError: infoErr, ImageError: imageErr, CollectedAt: collectedAt,
+	})
 }
 
 func collectScanAll(ctx context.Context, cli *docker.Client, imageMaxAge time.Duration, opts scanRunOptions) (scanAllReport, error) {
@@ -354,6 +407,319 @@ func collectScanAll(ctx context.Context, cli *docker.Client, imageMaxAge time.Du
 		}
 	}
 	return rep, nil
+}
+
+func (s *session) collectAudit(opts scanRunOptions) auditReport {
+	scanned, snap := s.collectScanDetailed(opts)
+	findings := append([]findingRow(nil), scanned.ConfigFindings...)
+	findings = append(findings, cveRows(scanned)...)
+	unknowns := scan.UnknownFindings(snap)
+	unknownIDs := make(map[string]bool, len(unknowns))
+	for _, unknown := range unknowns {
+		unknownIDs[unknown.ID] = true
+	}
+	filtered := findings[:0]
+	for _, finding := range findings {
+		if !unknownIDs[finding.ID] {
+			filtered = append(filtered, finding)
+		}
+	}
+	findings = append(filtered, toFindingRows(unknowns)...)
+	allFindings := rowsToFindings(findings)
+	verdict := verdictForReports(scan.VerdictWorthy, allFindings)
+	paths := attackpath.Build(snap, allFindings).Paths
+	return auditReport{
+		Target: snap.Target.URI, Source: snap.Target.Kind, Name: scanned.Name,
+		ContainerID: scanned.ContainerID, Image: scanned.Image, ImageID: scanned.ImageID,
+		Ruleset: scanned.Ruleset, Verdict: verdict, Coverage: snap.Coverage,
+		Provenance: scanned.Provenance, Policy: policyForFindings(opts.FailOn, allFindings), Findings: findings,
+		Summary: scan.Summarise(allFindings), AttackPaths: paths,
+		CVEStatus: scanned.CVEStatus, CVEError: scanned.CVEError,
+	}
+}
+
+func collectSnapshotAudit(snap snapshot.Snapshot, opts scanRunOptions) auditReport {
+	inspection := &docker.Inspection{}
+	inspection.ID = snap.Target.URI
+	inspection.Name = "/" + snap.Target.Name
+	inspection.State.Status = "image"
+	var image *docker.ImageInspection
+	if snap.Workload != nil {
+		if snap.Workload.Identity != "" {
+			inspection.ID = snap.Workload.Identity
+		}
+		inspection.Config.Image = snap.Workload.ImageRef
+		inspection.Config.User = snap.Workload.User
+		inspection.Image = snap.Workload.ImageID
+		inspection.State.Status = snap.Workload.State
+		inspection.Config.Env = append([]string(nil), snapshotEnvironment(snap.Workload.Environment)...)
+		inspection.HostConfig.Privileged = snap.Workload.Privileged
+		inspection.HostConfig.ReadonlyRootfs = snap.Workload.ReadonlyRootFS
+		inspection.HostConfig.CapAdd = append([]string(nil), snap.Workload.CapabilitiesAdd...)
+		inspection.HostConfig.CapDrop = append([]string(nil), snap.Workload.CapabilitiesDrop...)
+		inspection.HostConfig.SecurityOpt = append([]string(nil), snap.Workload.SecurityOptions...)
+		inspection.HostConfig.NetworkMode = snap.Workload.Namespaces["network"]
+		inspection.HostConfig.PidMode = snap.Workload.Namespaces["pid"]
+		inspection.HostConfig.IpcMode = snap.Workload.Namespaces["ipc"]
+		inspection.HostConfig.UTSMode = snap.Workload.Namespaces["uts"]
+		inspection.HostConfig.UsernsMode = snap.Workload.Namespaces["user"]
+		inspection.HostConfig.CgroupnsMode = snap.Workload.Namespaces["cgroup"]
+		inspection.HostConfig.Memory = snap.Workload.Resources.MemoryBytes
+		inspection.HostConfig.NanoCpus = snap.Workload.Resources.NanoCPUs
+		inspection.HostConfig.PidsLimit = snap.Workload.Resources.PIDs
+		inspection.Mounts = make([]struct {
+			Type        string `json:"Type"`
+			Source      string `json:"Source"`
+			Destination string `json:"Destination"`
+			Mode        string `json:"Mode"`
+			RW          bool   `json:"RW"`
+			Propagation string `json:"Propagation"`
+		}, 0, len(snap.Workload.Mounts))
+		for _, mount := range snap.Workload.Mounts {
+			inspection.Mounts = append(inspection.Mounts, struct {
+				Type        string `json:"Type"`
+				Source      string `json:"Source"`
+				Destination string `json:"Destination"`
+				Mode        string `json:"Mode"`
+				RW          bool   `json:"RW"`
+				Propagation string `json:"Propagation"`
+			}{
+				Type: mount.Type, Source: mount.Source, Destination: mount.Destination,
+				Mode: mount.Mode, RW: !mount.ReadOnly, Propagation: mount.Propagation,
+			})
+		}
+		inspection.HostConfig.Devices = make([]struct {
+			PathOnHost        string `json:"PathOnHost"`
+			PathInContainer   string `json:"PathInContainer"`
+			CgroupPermissions string `json:"CgroupPermissions"`
+		}, 0, len(snap.Workload.Devices))
+		for _, device := range snap.Workload.Devices {
+			inspection.HostConfig.Devices = append(inspection.HostConfig.Devices, struct {
+				PathOnHost        string `json:"PathOnHost"`
+				PathInContainer   string `json:"PathInContainer"`
+				CgroupPermissions string `json:"CgroupPermissions"`
+			}{
+				PathOnHost: device.HostPath, PathInContainer: device.ContainerPath,
+				CgroupPermissions: device.Permissions,
+			})
+		}
+	}
+	if snap.Image != nil {
+		image = &docker.ImageInspection{
+			ID: snap.Image.ID, RepoDigests: append([]string(nil), snap.Image.RepoDigests...),
+			Created: snap.Image.Created, Architecture: snap.Image.Architecture, Os: snap.Image.OS,
+		}
+		image.Config.User = snap.Image.User
+		image.Config.Env = append([]string(nil), snap.Image.Environment...)
+		image.Config.Labels = copyStringMap(snap.Image.Labels)
+	}
+	result := scan.Run(&scan.Target{Inspection: inspection, Image: image, Source: snap.Target.Kind}, scan.RunOptions{
+		IncludePass: opts.IncludePass, ImageMaxAge: 180 * 24 * time.Hour, Now: snap.Provenance.CollectedAt,
+	})
+	unknowns := scan.UnknownFindings(snap)
+	unknownIDs := make(map[string]bool, len(unknowns))
+	for _, unknown := range unknowns {
+		unknownIDs[unknown.ID] = true
+	}
+	findings := make([]scan.Finding, 0, len(result.Findings)+len(unknowns))
+	for _, finding := range result.Findings {
+		if !unknownIDs[finding.ID] {
+			findings = append(findings, finding)
+		}
+	}
+	findings = append(findings, unknowns...)
+	active, visible := applyPolicy(snap.Target.Name, findings, opts)
+	verdict := verdictForReports(scan.VerdictWorthy, active)
+	paths := attackpath.Build(snap, active).Paths
+	return auditReport{
+		Target: snap.Target.URI, Source: snap.Target.Kind, Name: snap.Target.Name,
+		ContainerID: inspection.ID, Image: inspection.Config.Image, ImageID: inspection.Image,
+		Ruleset: result.Ruleset, Verdict: verdict, Coverage: snap.Coverage,
+		Provenance: scanProvenance{
+			ContainerID: inspection.ID, ImageID: inspection.Image, ImageRef: inspection.Config.Image,
+			DaemonVersion: snapshotDaemonVersion(snap), APIVersion: snap.Provenance.APIVersion,
+			AmmitVersion: snap.Provenance.AmmitVersion, RulesetVersion: result.Ruleset,
+			ScannedAt: snap.Provenance.CollectedAt.UTC().Format(time.RFC3339),
+		},
+		Policy: policyForFindings(opts.FailOn, active), Findings: toFindingRows(visible),
+		Summary: scan.Summarise(visible), AttackPaths: paths,
+	}
+}
+
+func snapshotDaemonVersion(snap snapshot.Snapshot) string {
+	if snap.Host != nil {
+		return snap.Host.ServerVersion
+	}
+	return ""
+}
+
+func snapshotEnvironment(values []snapshot.EnvironmentValue) []string {
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		out = append(out, value.Key+"="+value.Value)
+	}
+	return out
+}
+
+func copyStringMap(values map[string]string) map[string]string {
+	out := make(map[string]string, len(values))
+	for key, value := range values {
+		out[key] = value
+	}
+	return out
+}
+
+func collectAuditAll(ctx context.Context, cli *docker.Client, imageMaxAge time.Duration, opts scanRunOptions) (auditAllReport, error) {
+	list, err := cli.List(ctx, true)
+	if err != nil {
+		return auditAllReport{}, &appError{Code: errDockerAPI, Message: err.Error(), Cause: err}
+	}
+	sort.SliceStable(list, func(i, j int) bool {
+		ni, nj := firstContainerName(list[i].Names), firstContainerName(list[j].Names)
+		if ni == nj {
+			return list[i].ID < list[j].ID
+		}
+		return ni < nj
+	})
+	rep := auditAllReport{
+		Results: make([]auditReport, 0, len(list)), Summary: map[string]int{},
+		Verdict: scan.VerdictWorthy,
+		Coverage: snapshot.Coverage{
+			Overall: snapshot.CoverageComplete, Confidence: snapshot.ConfidenceDefinitive,
+		},
+	}
+	for _, item := range list {
+		ins, err := cli.Inspect(ctx, item.ID)
+		if err != nil {
+			return auditAllReport{}, &appError{Code: errDockerAPI, Message: err.Error(), Cause: err}
+		}
+		result := newSession(ctx, cli, ins, imageMaxAge).collectAudit(opts)
+		rep.Results = append(rep.Results, result)
+		for severity, count := range result.Summary {
+			rep.Summary[severity] += count
+		}
+		rep.Verdict = combineVerdicts(rep.Verdict, result.Verdict)
+		rep.Coverage.Overall = lowerCoverageState(rep.Coverage.Overall, result.Coverage.Overall)
+		rep.Coverage.Confidence = lowerSnapshotConfidence(rep.Coverage.Confidence, result.Coverage.Confidence)
+		rep.Coverage.Domains = append(rep.Coverage.Domains, result.Coverage.Domains...)
+		rep.Coverage.Unknowns = append(rep.Coverage.Unknowns, result.Coverage.Unknowns...)
+		mergePolicy(&rep.Policy, result.Policy)
+	}
+	return rep, nil
+}
+
+func mergeSummaries(values map[string]int, extra *map[string]int) map[string]int {
+	out := make(map[string]int, len(values))
+	for key, count := range values {
+		out[key] += count
+	}
+	if extra != nil {
+		for key, count := range *extra {
+			out[key] += count
+		}
+	}
+	return out
+}
+
+func combineVerdicts(current, candidate scan.Verdict) scan.Verdict {
+	if current == scan.VerdictDevoured || candidate == scan.VerdictDevoured {
+		return scan.VerdictDevoured
+	}
+	if current == scan.VerdictWeighed || candidate == scan.VerdictWeighed {
+		return scan.VerdictWeighed
+	}
+	return scan.VerdictWorthy
+}
+
+func lowerCoverageState(current, candidate snapshot.CoverageState) snapshot.CoverageState {
+	rank := func(value snapshot.CoverageState) int {
+		switch value {
+		case snapshot.CoverageComplete:
+			return 4
+		case snapshot.CoveragePartial:
+			return 3
+		case snapshot.CoverageNotRequested:
+			return 2
+		default:
+			return 1
+		}
+	}
+	if rank(candidate) < rank(current) {
+		return candidate
+	}
+	return current
+}
+
+func lowerSnapshotConfidence(current, candidate snapshot.Confidence) snapshot.Confidence {
+	rank := func(value snapshot.Confidence) int {
+		switch value {
+		case snapshot.ConfidenceDefinitive:
+			return 4
+		case snapshot.ConfidenceHigh:
+			return 3
+		case snapshot.ConfidenceMedium:
+			return 2
+		default:
+			return 1
+		}
+	}
+	if rank(candidate) < rank(current) {
+		return candidate
+	}
+	return current
+}
+
+func auditAIReport(rep auditReport) aiReport {
+	findings := make([]report.AIFinding, 0, len(rep.Findings))
+	actions := make([]report.AINextAction, 0, 3)
+	seenActions := map[string]bool{}
+	for _, finding := range rep.Findings {
+		if finding.Status == scan.StatusPass {
+			continue
+		}
+		severity := scan.NormalizeSeverity(finding.Severity)
+		fix := ""
+		if finding.Remediation != nil {
+			fix = finding.Remediation.Text
+		}
+		findings = append(findings, report.AIFinding{
+			ID: finding.ID, Severity: severity, Status: finding.Status,
+			Why: finding.Detail, Evidence: finding.Evidence, Fix: fix,
+			Confidence: rep.Coverage.Confidence,
+		})
+		if finding.Status == scan.StatusFail && !seenActions[finding.ID] && len(actions) < 3 {
+			actions = append(actions, report.AINextAction{
+				Tool:      "explain-rule",
+				Arguments: map[string]any{"id": finding.ID},
+			})
+			seenActions[finding.ID] = true
+		}
+	}
+	return aiReport{
+		SchemaVersion: "1", Tool: appName, Command: "audit", Target: rep.Target, Source: rep.Source,
+		Verdict: rep.Verdict, Coverage: rep.Coverage.Overall, Confidence: rep.Coverage.Confidence,
+		Findings: findings, Unknowns: append([]snapshot.Observation(nil), rep.Coverage.Unknowns...),
+		Policy: rep.Policy, NextActions: actions, AttackPaths: append([]attackpath.Path(nil), rep.AttackPaths...),
+	}
+}
+
+func auditAllFromReports(results []auditReport) auditAllReport {
+	aggregate := auditAllReport{
+		Results: results, Summary: map[string]int{}, Verdict: scan.VerdictWorthy,
+		Coverage: snapshot.Coverage{
+			Overall: snapshot.CoverageComplete, Confidence: snapshot.ConfidenceDefinitive,
+		},
+	}
+	for _, result := range results {
+		aggregate.Summary = mergeSummaries(aggregate.Summary, &result.Summary)
+		aggregate.Verdict = combineVerdicts(aggregate.Verdict, result.Verdict)
+		aggregate.Coverage.Overall = lowerCoverageState(aggregate.Coverage.Overall, result.Coverage.Overall)
+		aggregate.Coverage.Confidence = lowerSnapshotConfidence(aggregate.Coverage.Confidence, result.Coverage.Confidence)
+		aggregate.Coverage.Domains = append(aggregate.Coverage.Domains, result.Coverage.Domains...)
+		aggregate.Coverage.Unknowns = append(aggregate.Coverage.Unknowns, result.Coverage.Unknowns...)
+		mergePolicy(&aggregate.Policy, result.Policy)
+	}
+	return aggregate
 }
 
 func collectHost(ctx context.Context, cli *docker.Client, imageMaxAge time.Duration, opts scanRunOptions) (hostReport, error) {

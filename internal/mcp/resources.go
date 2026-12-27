@@ -6,6 +6,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/SNellerz/Ammit/internal/baseline"
+	"github.com/SNellerz/Ammit/internal/conformance"
+	"github.com/SNellerz/Ammit/internal/remediation"
 	"github.com/SNellerz/Ammit/internal/report"
 	"github.com/SNellerz/Ammit/internal/scan"
 	"github.com/SNellerz/Ammit/internal/schema"
@@ -40,9 +43,21 @@ var schemaTypes = []struct {
 	{"recommend", report.RecommendReport{}},
 	{"scan", report.ScanReport{}},
 	{"scan-all", report.ScanAllReport{}},
+	{"audit", report.AuditReport{}},
+	{"audit-all", report.AuditAllReport{}},
+	{"coverage", report.CoverageReport{}},
+	{"ai", report.AIReport{}},
+	{"ai-all", report.AIAllReport{}},
+	{"attack-paths", report.AttackPathReport{}},
+	{"baseline", baseline.Baseline{}},
+	{"diff", baseline.Diff{}},
+	{"remediation-plan", remediation.Plan{}},
+	{"remediation-verification", remediation.VerificationReport{}},
+	{"conformance", conformance.Report{}},
 	{"host", report.HostReport{}},
 	{"all", report.AllReport{}},
 	{"rules", report.RulesReport{}},
+	{"standards", report.StandardsReport{}},
 }
 
 func Resources() []Resource {

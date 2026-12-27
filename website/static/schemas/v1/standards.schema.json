@@ -1,0 +1,75 @@
+{
+  "$id": "https://snellerz.github.io/Ammit/schemas/v1/standards.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "standards": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "mappings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "confidence": {
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low"
+                  ],
+                  "type": "string"
+                },
+                "control": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "profile": {
+                  "type": "string"
+                },
+                "standard": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "confidence",
+                "control",
+                "standard"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "rule_id": {
+            "type": "string"
+          },
+          "rule_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mappings",
+          "rule_id",
+          "rule_name"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "unmapped_rule_ids": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "standards"
+  ],
+  "title": "ammit standards report",
+  "type": "object"
+}

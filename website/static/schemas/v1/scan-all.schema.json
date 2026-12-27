@@ -76,7 +76,8 @@
                     "pass",
                     "info",
                     "suppressed",
-                    "error"
+                    "error",
+                    "unknown"
                   ],
                   "type": "string"
                 },
@@ -179,7 +180,8 @@
                     "pass",
                     "info",
                     "suppressed",
-                    "error"
+                    "error",
+                    "unknown"
                   ],
                   "type": "string"
                 },

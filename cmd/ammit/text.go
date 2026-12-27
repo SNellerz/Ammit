@@ -3,10 +3,13 @@ package main
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
 
+	"github.com/SNellerz/Ammit/internal/baseline"
+	"github.com/SNellerz/Ammit/internal/remediation"
 	"github.com/SNellerz/Ammit/internal/render"
 )
 
@@ -330,6 +333,131 @@ func renderScanAll(rep scanAllReport) {
 	render.KV("Info", fmt.Sprintf("%d", rep.Summary["INFO"]))
 	render.EndSection()
 	renderPolicy(rep.Policy)
+}
+
+func renderAudit(rep auditReport) {
+	render.Section("Security audit")
+	render.KV("Target", rep.Target)
+	render.KV("Source", string(rep.Source))
+	render.KV("Coverage", string(rep.Coverage.Overall))
+	render.KV("Confidence", string(rep.Coverage.Confidence))
+	render.KV("Verdict", string(rep.Verdict))
+	render.EndSection()
+
+	findings := append([]findingRow(nil), rep.Findings...)
+	sort.SliceStable(findings, func(i, j int) bool {
+		return severityOrder[strings.ToUpper(findings[i].Severity)] < severityOrder[strings.ToUpper(findings[j].Severity)]
+	})
+	render.Section("Findings")
+	for _, finding := range findings {
+		render.Line(fmt.Sprintf("[%-8s] %s", render.Severity(finding.Severity), render.Bold(finding.Check)))
+		if finding.Severity != "PASS" {
+			render.Line("    " + render.Dim(finding.Detail))
+		}
+	}
+	render.Line(fmt.Sprintf("Tally: %d critical, %d high, %d medium, %d low, %d info",
+		rep.Summary["CRITICAL"], rep.Summary["HIGH"], rep.Summary["MEDIUM"],
+		rep.Summary["LOW"], rep.Summary["INFO"]))
+	render.EndSection()
+	if len(rep.Coverage.Unknowns) > 0 {
+		render.Section("Unknowns")
+		for _, unknown := range rep.Coverage.Unknowns {
+			render.Line(fmt.Sprintf("%s: %s", unknown.Field, unknown.Detail))
+		}
+		render.EndSection()
+	}
+	renderPolicy(rep.Policy)
+}
+
+func renderAuditAll(rep auditAllReport) {
+	for _, result := range rep.Results {
+		render.Section("Target: " + result.Name)
+		renderAudit(result)
+		render.EndSection()
+	}
+	render.Section("Aggregate audit")
+	render.KV("Targets", fmt.Sprintf("%d", len(rep.Results)))
+	render.KV("Coverage", string(rep.Coverage.Overall))
+	render.KV("Confidence", string(rep.Coverage.Confidence))
+	render.KV("Verdict", string(rep.Verdict))
+	render.KV("Critical", fmt.Sprintf("%d", rep.Summary["CRITICAL"]))
+	render.KV("High", fmt.Sprintf("%d", rep.Summary["HIGH"]))
+	render.KV("Medium", fmt.Sprintf("%d", rep.Summary["MEDIUM"]))
+	render.KV("Low", fmt.Sprintf("%d", rep.Summary["LOW"]))
+	render.KV("Info", fmt.Sprintf("%d", rep.Summary["INFO"]))
+	render.EndSection()
+	renderPolicy(rep.Policy)
+}
+
+func renderStandards(rep standardsReport) error {
+	render.Section("Standards mappings")
+	for _, entry := range rep.Standards {
+		for _, mapping := range entry.Mappings {
+			render.Line(fmt.Sprintf("%s (%s) -> %s %s [%s]",
+				entry.RuleID, entry.RuleName, mapping.Standard, mapping.Control, mapping.Confidence))
+		}
+	}
+	if len(rep.Unmapped) > 0 {
+		render.KV("Unmapped rules", fmt.Sprintf("%d", len(rep.Unmapped)))
+	}
+	render.EndSection()
+	return nil
+}
+
+func renderAttackPaths(rep attackPathReport) error {
+	render.Section("Attack paths")
+	render.KV("Target", rep.Target)
+	render.KV("Source", string(rep.Source))
+	if len(rep.Graph.Paths) == 0 {
+		render.Line(render.Green("No evidence-backed attack path was derived."))
+		render.EndSection()
+		return nil
+	}
+	for _, path := range rep.Graph.Paths {
+		render.Line(fmt.Sprintf("[%s] %s (%s confidence)", path.Severity, path.Impact, path.Confidence))
+		names := make([]string, 0, len(path.Nodes))
+		for _, node := range path.Nodes {
+			names = append(names, node.Description)
+		}
+		render.Line("    " + strings.Join(names, " -> "))
+		render.Line("    Rules: " + strings.Join(path.FindingIDs, ", "))
+	}
+	render.EndSection()
+	return nil
+}
+
+func renderBaselineDiff(diff baseline.Diff) error {
+	render.Section("Baseline diff")
+	render.KV("Target changed", strconv.FormatBool(diff.TargetChanged))
+	render.KV("New", fmt.Sprintf("%d", len(diff.New)))
+	render.KV("Resolved", fmt.Sprintf("%d", len(diff.Resolved)))
+	render.KV("Changed", fmt.Sprintf("%d", len(diff.Changed)))
+	render.KV("Unchanged", fmt.Sprintf("%d", len(diff.Unchanged)))
+	render.KV("Coverage", fmt.Sprintf("%s -> %s", diff.Coverage.Before, diff.Coverage.After))
+	render.EndSection()
+	return nil
+}
+
+func renderVerification(report remediation.VerificationReport) error {
+	render.Section("Remediation verification")
+	render.KV("Finding", report.FindingID)
+	render.KV("Target", report.Target)
+	render.KV("Outcome", string(report.Outcome))
+	render.KV("Detail", report.Detail)
+	render.EndSection()
+	return nil
+}
+
+func renderRemediationPlan(plan remediation.Plan) error {
+	render.Section("Remediation plan")
+	render.KV("Finding", plan.FindingID)
+	render.KV("Target", plan.Target)
+	render.KV("Summary", plan.Summary)
+	for _, change := range plan.Changes {
+		render.Line(change.Target + ": " + change.After)
+	}
+	render.EndSection()
+	return nil
 }
 
 func renderAll(rep allReport) {

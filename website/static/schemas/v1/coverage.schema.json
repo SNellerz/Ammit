@@ -1,0 +1,134 @@
+{
+  "$id": "https://snellerz.github.io/Ammit/schemas/v1/coverage.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "coverage": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "type": "string"
+        },
+        "domains": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "confidence": {
+                "type": "string"
+              },
+              "domain": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "integer"
+              },
+              "missing_fields": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "observed": {
+                "type": "integer"
+              },
+              "state": {
+                "enum": [
+                  "complete",
+                  "partial",
+                  "unsupported",
+                  "error",
+                  "not_requested"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "confidence",
+              "domain",
+              "fields",
+              "observed",
+              "state"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "overall": {
+          "type": "string"
+        },
+        "unknowns": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "confidence": {
+                "enum": [
+                  "definitive",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "observed",
+                  "inferred",
+                  "absent",
+                  "unsupported",
+                  "error",
+                  "not_requested",
+                  "not_applicable"
+                ],
+                "type": "string"
+              },
+              "value": {}
+            },
+            "required": [
+              "confidence",
+              "field",
+              "state"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "confidence",
+        "domains",
+        "overall"
+      ],
+      "type": "object"
+    },
+    "source": {
+      "type": "string"
+    },
+    "target": {
+      "type": "string"
+    },
+    "unknown": {
+      "type": "integer"
+    },
+    "verdict": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "coverage",
+    "source",
+    "target",
+    "unknown",
+    "verdict"
+  ],
+  "title": "ammit coverage report",
+  "type": "object"
+}

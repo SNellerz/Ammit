@@ -8,6 +8,7 @@ import (
 
 	"github.com/SNellerz/Ammit/internal/docker"
 	"github.com/SNellerz/Ammit/internal/secrets"
+	"github.com/SNellerz/Ammit/internal/snapshot"
 )
 
 func init() {
@@ -282,6 +283,9 @@ func init() {
 			if t == nil || t.Inspection == nil || t.Inspection.Config.Image == "" {
 				return nil
 			}
+			if t.Source == snapshot.SourceOCI && t.Image != nil && t.Image.ID != "" {
+				return []Finding{pass(r, "OCI image is resolved by immutable manifest digest.")}
+			}
 			ref := t.Inspection.Config.Image
 			if strings.Contains(ref, "@") {
 				return nil
@@ -305,6 +309,9 @@ func init() {
 				return nil
 			}
 			ref := t.Inspection.Config.Image
+			if t.Source == snapshot.SourceOCI && t.Image != nil && t.Image.ID != "" {
+				return []Finding{pass(r, "OCI image is identified by manifest digest.")}
+			}
 			hasRefDigest := strings.Contains(ref, "@sha256:")
 			hasRepoDigest := t.Image != nil && len(t.Image.RepoDigests) > 0
 			if hasRefDigest && hasRepoDigest {

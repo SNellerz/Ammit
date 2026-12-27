@@ -1,0 +1,141 @@
+// Package conformance defines and validates the public synthetic corpus.
+package conformance
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/SNellerz/Ammit/internal/report"
+	"github.com/SNellerz/Ammit/internal/scan"
+	"github.com/SNellerz/Ammit/internal/snapshot"
+)
+
+const Version = 1
+
+type Corpus struct {
+	SchemaVersion int    `json:"schema_version"`
+	Cases         []Case `json:"cases"`
+}
+
+type Case struct {
+	ID          string              `json:"id"`
+	Description string              `json:"description"`
+	Source      snapshot.SourceKind `json:"source"`
+	Snapshot    snapshot.Snapshot   `json:"snapshot"`
+	Expected    Expected            `json:"expected"`
+}
+
+type Expected struct {
+	Findings    []ExpectedFinding      `json:"findings"`
+	Coverage    snapshot.CoverageState `json:"coverage"`
+	AttackPaths int                    `json:"attack_paths,omitempty"`
+}
+
+type ExpectedFinding struct {
+	ID     string      `json:"id"`
+	Status scan.Status `json:"status" jsonschema:"enum=fail|pass|unknown|info|error|suppressed"`
+}
+
+type Result struct {
+	CaseID string   `json:"case_id"`
+	Passed bool     `json:"passed"`
+	Errors []string `json:"errors,omitempty"`
+}
+
+type Report struct {
+	Passed  int      `json:"passed"`
+	Failed  int      `json:"failed"`
+	Results []Result `json:"results"`
+}
+
+func Load(path string) (Corpus, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return Corpus{}, err
+	}
+	defer file.Close()
+	decoder := json.NewDecoder(file)
+	decoder.DisallowUnknownFields()
+	var corpus Corpus
+	if err := decoder.Decode(&corpus); err != nil {
+		return Corpus{}, err
+	}
+	if corpus.SchemaVersion != Version {
+		return Corpus{}, fmt.Errorf("conformance schema_version must be %d", Version)
+	}
+	ids := map[string]bool{}
+	for _, item := range corpus.Cases {
+		if item.ID == "" || ids[item.ID] {
+			return Corpus{}, fmt.Errorf("duplicate or empty conformance case ID %q", item.ID)
+		}
+		ids[item.ID] = true
+	}
+	return corpus, nil
+}
+
+func ValidateAudit(test Case, audit report.AuditReport) Result {
+	result := Result{CaseID: test.ID, Passed: true}
+	actual := map[string]scan.Status{}
+	for _, finding := range audit.Findings {
+		actual[finding.ID] = finding.Status
+	}
+	for _, expected := range test.Expected.Findings {
+		if actual[expected.ID] != expected.Status {
+			result.Errors = append(result.Errors, fmt.Sprintf(
+				"%s status = %q, want %q", expected.ID, actual[expected.ID], expected.Status))
+		}
+	}
+	if audit.Coverage.Overall != test.Expected.Coverage {
+		result.Errors = append(result.Errors, fmt.Sprintf(
+			"coverage = %q, want %q", audit.Coverage.Overall, test.Expected.Coverage))
+	}
+	if len(audit.AttackPaths) != test.Expected.AttackPaths {
+		result.Errors = append(result.Errors, fmt.Sprintf(
+			"attack paths = %d, want %d", len(audit.AttackPaths), test.Expected.AttackPaths))
+	}
+	result.Passed = len(result.Errors) == 0
+	return result
+}
+
+func Run(corpus Corpus, audits map[string]report.AuditReport) (Report, error) {
+	out := Report{Results: make([]Result, 0, len(corpus.Cases))}
+	for _, item := range corpus.Cases {
+		audit, ok := audits[item.ID]
+		if !ok {
+			return Report{}, fmt.Errorf("missing audit result for conformance case %q", item.ID)
+		}
+		result := ValidateAudit(item, audit)
+		out.Results = append(out.Results, result)
+		if result.Passed {
+			out.Passed++
+		} else {
+			out.Failed++
+		}
+	}
+	sort.SliceStable(out.Results, func(i, j int) bool { return out.Results[i].CaseID < out.Results[j].CaseID })
+	return out, nil
+}
+
+func DefaultCorpusPath(root string) (string, error) {
+	path := filepath.Join(root, "test", "conformance", "corpus.json")
+	if _, err := os.Stat(path); err != nil {
+		return "", errors.New("public conformance corpus is missing: " + path)
+	}
+	return path, nil
+}
+
+func SnapshotFiles(root string, corpus Corpus) ([]string, error) {
+	files := make([]string, 0, len(corpus.Cases))
+	for _, item := range corpus.Cases {
+		if strings.TrimSpace(item.ID) == "" {
+			return nil, errors.New("conformance case ID is empty")
+		}
+		files = append(files, filepath.Join(root, "test", "conformance", string(item.Source), item.ID+".json"))
+	}
+	return files, nil
+}

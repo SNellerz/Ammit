@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {
+      "id": "docker-hostile-runtime",
+      "description": "Synthetic privileged Docker workload with a runtime socket mount.",
+      "source": "docker",
+      "snapshot": {
+        "target": {"kind":"docker","uri":"docker://synthetic-hostile","name":"hostile"},
+        "workload": {
+          "identity":"synthetic-hostile","image_ref":"example/hostile:latest","user":"0",
+          "privileged":true,"readonly_rootfs":false,
+          "mounts":[{"type":"bind","source":"/var/run/docker.sock","destination":"/var/run/docker.sock","read_only":true}]
+        },
+        "observations":[
+          {"field":"workload.privileged","state":"observed","confidence":"definitive","value":true},
+          {"field":"workload.user","state":"observed","confidence":"definitive","value":"0"}
+        ],
+        "coverage":{"overall":"partial","confidence":"high","domains":[]},
+        "provenance":{"source":"docker","collected_at":"2026-01-01T00:00:00Z","collector":"synthetic"}
+      },
+      "expected": {
+        "findings":[
+          {"id":"AMMIT-PRIV-001","status":"fail"},
+          {"id":"AMMIT-USER-001","status":"fail"}
+        ],
+        "coverage":"partial",
+        "attack_paths":1
+      }
+    },
+    {
+      "id": "kubernetes-partial-image",
+      "description": "Synthetic Kubernetes image declaration with unavailable runtime facts.",
+      "source": "kubernetes",
+      "snapshot": {
+        "target":{"kind":"kubernetes","uri":"kubernetes://prod/api/api","name":"prod/api/api","namespace":"prod"},
+        "workload":{"identity":"pod/api","image_ref":"example/api@sha256:abc","user":"1000","privileged":false,"readonly_rootfs":true},
+        "observations":[
+          {"field":"workload.privileged","state":"observed","confidence":"definitive","value":false},
+          {"field":"workload.user","state":"observed","confidence":"definitive","value":"1000"},
+          {"field":"image.created","state":"not_requested","confidence":"low","detail":"not exposed by pod JSON"}
+        ],
+        "coverage":{"overall":"partial","confidence":"medium","domains":[]},
+        "provenance":{"source":"kubernetes","collected_at":"2026-01-01T00:00:00Z","collector":"synthetic"}
+      },
+      "expected":{
+        "findings":[
+          {"id":"AMMIT-PRIV-001","status":"pass"},
+          {"id":"AMMIT-USER-001","status":"pass"},
+          {"id":"AMMIT-IMG-003","status":"unknown"}
+        ],
+        "coverage":"partial",
+        "attack_paths":0
+      }
+    }
+  ]
+}

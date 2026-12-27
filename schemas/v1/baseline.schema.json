@@ -1,0 +1,194 @@
+{
+  "$id": "https://snellerz.github.io/Ammit/schemas/v1/baseline.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "coverage": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "type": "string"
+        },
+        "domains": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "confidence": {
+                "type": "string"
+              },
+              "domain": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "integer"
+              },
+              "missing_fields": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "observed": {
+                "type": "integer"
+              },
+              "state": {
+                "enum": [
+                  "complete",
+                  "partial",
+                  "unsupported",
+                  "error",
+                  "not_requested"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "confidence",
+              "domain",
+              "fields",
+              "observed",
+              "state"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "overall": {
+          "type": "string"
+        },
+        "unknowns": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "confidence": {
+                "enum": [
+                  "definitive",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "observed",
+                  "inferred",
+                  "absent",
+                  "unsupported",
+                  "error",
+                  "not_requested",
+                  "not_applicable"
+                ],
+                "type": "string"
+              },
+              "value": {}
+            },
+            "required": [
+              "confidence",
+              "field",
+              "state"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "confidence",
+        "domains",
+        "overall"
+      ],
+      "type": "object"
+    },
+    "created_at": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "findings": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "evidence": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "suppressed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "id",
+          "name",
+          "severity",
+          "status"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "ruleset": {
+      "type": "string"
+    },
+    "schema_version": {
+      "type": "integer"
+    },
+    "target": {
+      "additionalProperties": false,
+      "properties": {
+        "image": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "source"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "coverage",
+    "created_at",
+    "findings",
+    "ruleset",
+    "schema_version",
+    "target"
+  ],
+  "title": "ammit baseline report",
+  "type": "object"
+}

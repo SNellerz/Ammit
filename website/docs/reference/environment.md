@@ -35,3 +35,11 @@ AMMIT_MASK_ENV=strict ammit config api --format json-compact
 
 Strict mode is the recommended default for support bundles and agent workflows
 that must not reveal environment values.
+
+## Podman endpoint
+
+`CONTAINER_HOST` selects the Podman-compatible API endpoint when auditing with
+`--source podman`. If unset, Ammit uses
+`$XDG_RUNTIME_DIR/podman/podman.sock`, then the rootful
+`/run/podman/podman.sock` fallback. SSH endpoints are rejected; expose a local
+API socket or TCP endpoint instead.

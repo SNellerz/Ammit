@@ -69,6 +69,19 @@ Expected site URL:
 | `ammit net <target>` | Show network mode, attached networks, bindings, live traffic counters |
 | `ammit stats <target>` | Show CPU, memory, block I/O, and network usage |
 | `ammit recommend <target>` | Produce tuning and resilience recommendations |
+| `ammit audit [target]` | Run the canonical security audit with coverage, confidence, and unknowns |
+| `ammit audit --source oci <layout-or-archive>` | Audit an OCI image without a container daemon |
+| `ammit audit --source podman <target>` | Audit a Podman container through its compatible API |
+| `ammit audit --source compose <file>` | Audit normalized Compose services without inspecting live containers |
+| `ammit audit --source containerd <target>` | Audit containerd/CRI containers through read-only `crictl` |
+| `ammit audit --source kubernetes <pod>` | Audit Kubernetes pod containers through read-only `kubectl` |
+| `ammit attack-paths <target>` | Derive evidence-backed paths to host or cluster impact |
+| `ammit standards` | List standards mappings for stable rule IDs |
+| `ammit conformance --strict` | Validate the public synthetic source corpus |
+| `ammit audit <target> --save-baseline <file>` | Save a stable, redacted audit baseline |
+| `ammit diff <before> <after>` | Compare baseline files |
+| `ammit plan-remediation <target> --finding ID` | Produce a source-aware fix plan without mutating anything |
+| `ammit verify-remediation <target> --finding ID --baseline <file>` | Re-audit and verify remediation |
 | `ammit scan [target]` | Run security checks for one container, or every container when omitted/`--all` |
 | `ammit host` | Scan Docker daemon and host security posture |
 | `ammit all <target>` | Run config, net, stats, recommend, and scan in one pass |
@@ -147,10 +160,10 @@ USAGE:
 FLAGS (may appear before or after the command):
     -H, --host string              Docker host (default: $DOCKER_HOST or unix socket)
         --no-color                 Disable coloured output
-        --format string            text, json, json-compact, or sarif (default: text)
+        --format string            text, json, json-compact, ai, or sarif (default: text)
         --json                     Alias for --format json
         --policy path              Policy file (default: ./.ammit.json, then XDG config)
-        --all                      Scan every container (scan only)
+        --all                      Scan/audit every container
         --min-severity severity    Hide findings below CRITICAL, HIGH, MEDIUM, LOW, or INFO
         --no-pass                  Omit passing checks
         --fail-on severity         Exit 20 when a finding meets this severity threshold
@@ -161,6 +174,12 @@ FLAGS (may appear before or after the command):
         --trivy-severity list      Limit Trivy findings to severities
         --timeout duration         Docker API request timeout (default: 30s)
         --image-max-age duration   Maximum image age in scan/all (default: 180d)
+        --source string            Audit source: docker, podman, oci, or compose (default: docker)
+        --selector string          Select one Compose service
+        --cri-endpoint string      CRI runtime endpoint
+        --namespace string         Kubernetes namespace
+        --context string           Kubernetes context
+        --kubeconfig string        Kubernetes kubeconfig path
         --watch                    Stream live stats (stats command only)
         --watch-interval duration  Refresh interval for --watch (default: 2s)
     -h, --help                     Show help
@@ -202,6 +221,7 @@ results. An expired suppression reactivates its finding and emits
 | Variable | Effect |
 |---|---|
 | `DOCKER_HOST` | Daemon address: `unix:///path/to/docker.sock`, `tcp://host:port`, or `https://host:port` |
+| `CONTAINER_HOST` | Podman API address used by `--source podman` |
 | `NO_COLOR` | Disable coloured output |
 | `AMMIT_INSECURE_DOCKER_HOST=1` | Allow plain-HTTP `tcp://` / `http://` hosts (blocked by default) |
 | `AMMIT_MASK_ENV=strict` | Mask every environment value in `config` output unless allow-listed |
@@ -221,10 +241,16 @@ use stderr.
 ```
 
 The server exposes read-only `list`, `get-config`, `scan-container`,
-`scan-all`, `scan-host`, `explain-rule`, `stats`, and `recommend` tools.
+`scan-all`, `scan-host`, `audit`, `coverage`, `explain-rule`, `stats`, and
+`recommend` tools. `audit` is the canonical AI-oriented report; `coverage`
+returns the observation domains and unknowns without the full findings list.
 It also exposes Phase 6 JSON Schemas and generated rule documentation as MCP
 resources. Tool inputs use closed, hand-written JSON Schemas; tool results
 include JSON text plus a typed `structuredContent` payload.
+
+Canonical audit reports distinguish `observed`, `inferred`, `absent`, and
+unsupported evidence. A rule whose required inputs are unavailable is emitted
+with `status: "unknown"` rather than a false pass or failure.
 
 The MCP server never starts, stops, creates, removes, or changes containers. Its
 Docker client performs GET requests only. Sensitive environment values use the
@@ -249,11 +275,23 @@ Notes:
 
 ## JSON and automation
 
-For machine consumers, choose `--format json`, `--format json-compact`, or
-`--format sarif`. `--json` remains an alias for `--format json`.
+For machine consumers, choose `--format json`, `--format json-compact`,
+`--format ai`, or `--format sarif`. `--json` remains an alias for
+`--format json`.
 
 ```sh
 ammit --json ls
+ammit audit my-api --format ai
+ammit audit --source oci ./image-layout --format ai
+ammit audit --source podman api --format ai
+ammit audit --source compose compose.yaml --selector api --format ai
+ammit audit --source containerd api --format ai
+ammit audit --source kubernetes api-abc --namespace prod --format ai
+ammit attack-paths api --format json-compact
+ammit audit api --save-baseline before.json --format json-compact
+ammit verify-remediation api --finding AMMIT-PRIV-001 --baseline before.json --format json-compact
+ammit standards --format json-compact
+ammit conformance --strict
 ammit --json config my-api
 ammit --json scan my-api --cve
 ammit scan --all --format sarif --fail-on HIGH --no-pass

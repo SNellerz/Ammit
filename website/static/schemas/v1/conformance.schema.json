@@ -1,0 +1,45 @@
+{
+  "$id": "https://snellerz.github.io/Ammit/schemas/v1/conformance.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "failed": {
+      "type": "integer"
+    },
+    "passed": {
+      "type": "integer"
+    },
+    "results": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "passed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "case_id",
+          "passed"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "failed",
+    "passed",
+    "results"
+  ],
+  "title": "ammit conformance report",
+  "type": "object"
+}

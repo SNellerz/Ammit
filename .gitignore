@@ -6,6 +6,22 @@
 *.test
 *.out
 coverage.*
+!schemas/v1/coverage.schema.json
+!website/static/schemas/v1/coverage.schema.json
+!schemas/v1/attack-paths.schema.json
+!website/static/schemas/v1/attack-paths.schema.json
+!schemas/v1/baseline.schema.json
+!schemas/v1/diff.schema.json
+!schemas/v1/remediation-plan.schema.json
+!schemas/v1/remediation-verification.schema.json
+!website/static/schemas/v1/baseline.schema.json
+!website/static/schemas/v1/diff.schema.json
+!website/static/schemas/v1/remediation-plan.schema.json
+!website/static/schemas/v1/remediation-verification.schema.json
+!schemas/v1/standards.schema.json
+!schemas/v1/conformance.schema.json
+!website/static/schemas/v1/standards.schema.json
+!website/static/schemas/v1/conformance.schema.json
 
 # OS / editor noise
 .DS_Store

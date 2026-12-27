@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/SNellerz/Ammit/internal/docker"
+	"github.com/SNellerz/Ammit/internal/snapshot"
+	"github.com/SNellerz/Ammit/internal/standards"
 )
 
 // RULESET_VERSION changes when rule semantics or severities change.
@@ -18,6 +20,7 @@ type Target struct {
 	Image       *docker.ImageInspection
 	ImageMaxAge time.Duration
 	Now         time.Time
+	Source      snapshot.SourceKind
 }
 
 // Rule describes and evaluates one stable security check.
@@ -31,8 +34,24 @@ type Rule struct {
 	Rationale   string
 	References  []string
 	Remediation Remediation
+	Inputs      []InputRequirement
+	Standards   []standards.Mapping
 	Evaluate    func(t *Target, r *Rule) []Finding
 }
+
+type InputRequirement struct {
+	Field             string     `json:"field"`
+	MinimumConfidence Confidence `json:"minimum_confidence" jsonschema:"enum=definitive|high|medium|low"`
+}
+
+type Confidence string
+
+const (
+	ConfidenceDefinitive Confidence = "definitive"
+	ConfidenceHigh       Confidence = "high"
+	ConfidenceMedium     Confidence = "medium"
+	ConfidenceLow        Confidence = "low"
+)
 
 // RunOptions controls which findings a report includes.
 type RunOptions struct {
@@ -54,7 +73,85 @@ type Report struct {
 var registry []Rule
 
 func registerRule(rule Rule) {
+	if len(rule.Inputs) == 0 {
+		rule.Inputs = defaultInputs(rule.ID)
+	}
+	rule.Standards = standards.Sorted(standards.ForRule(rule.ID))
 	registry = append(registry, rule)
+}
+
+func defaultInputs(id string) []InputRequirement {
+	require := func(fields ...string) []InputRequirement {
+		inputs := make([]InputRequirement, 0, len(fields))
+		for _, field := range fields {
+			inputs = append(inputs, InputRequirement{
+				Field: field, MinimumConfidence: ConfidenceMedium,
+			})
+		}
+		return inputs
+	}
+	switch {
+	case id == "AMMIT-PRIV-001":
+		return require("workload.privileged")
+	case id == "AMMIT-USER-001":
+		return require("workload.user")
+	case strings.HasPrefix(id, "AMMIT-CAP-"):
+		return require("workload.capabilities")
+	case strings.HasPrefix(id, "AMMIT-MOUNT-"):
+		return require("workload.mounts")
+	case strings.HasPrefix(id, "AMMIT-DEV-"):
+		return require("workload.devices")
+	case id == "AMMIT-FS-001":
+		return require("workload.readonly_rootfs")
+	case id == "AMMIT-FS-002":
+		return require("workload.privileged", "workload.masked_paths", "workload.readonly_paths")
+	case id == "AMMIT-SECOPT-006":
+		return require("workload.sysctls")
+	case id == "AMMIT-SECOPT-007":
+		return require("workload.apparmor_profile")
+	case strings.HasPrefix(id, "AMMIT-SECOPT-"):
+		return require("workload.security_options")
+	case strings.HasPrefix(id, "AMMIT-NS-"):
+		return require("workload.namespaces")
+	case strings.HasPrefix(id, "AMMIT-RES-"):
+		return require("workload.resources")
+	case id == "AMMIT-NET-001":
+		return require("workload.namespaces")
+	case id == "AMMIT-NET-002":
+		return require("workload.ports")
+	case id == "AMMIT-NET-003":
+		return require("workload.publish_all_ports")
+	case id == "AMMIT-NET-004":
+		return require("workload.extra_hosts")
+	case id == "AMMIT-LOG-001":
+		return require("workload.log_driver")
+	case id == "AMMIT-RT-001":
+		return require("workload.runtime")
+	case id == "AMMIT-ENV-001":
+		return require("workload.environment")
+	case id == "AMMIT-IMG-001":
+		return require("workload.image_ref")
+	case id == "AMMIT-IMG-002":
+		return require("workload.image_ref", "image.id")
+	case id == "AMMIT-IMG-003":
+		return require("image.created")
+	case id == "AMMIT-HOST-001", id == "AMMIT-HOST-004":
+		return require("host.security_options")
+	case id == "AMMIT-HOST-002":
+		return require("host.userns_remap")
+	case id == "AMMIT-HOST-003":
+		return require("host.live_restore")
+	case id == "AMMIT-HOST-005":
+		return require("host.cgroup")
+	case id == "AMMIT-HOST-006":
+		return require("host.experimental")
+	case id == "AMMIT-HOST-007":
+		return require("host.insecure_registries")
+	case id == "AMMIT-HOST-008":
+		return require("host.swarm_state")
+	default:
+		return nil
+	}
 }
 
 // Rules returns a copy of the registry sorted by stable ID.

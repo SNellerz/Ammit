@@ -16,6 +16,31 @@
           "id": {
             "type": "string"
           },
+          "inputs": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "minimum_confidence": {
+                  "enum": [
+                    "definitive",
+                    "high",
+                    "medium",
+                    "low"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "field",
+                "minimum_confidence"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "name": {
             "type": "string"
           },
@@ -56,6 +81,43 @@
             ],
             "type": "string"
           },
+          "standards": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "confidence": {
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low"
+                  ],
+                  "type": "string"
+                },
+                "control": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "profile": {
+                  "type": "string"
+                },
+                "standard": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "confidence",
+                "control",
+                "standard"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "title": {
             "type": "string"
           }
@@ -64,6 +126,7 @@
           "area",
           "description",
           "id",
+          "inputs",
           "name",
           "rationale",
           "references",

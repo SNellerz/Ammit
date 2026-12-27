@@ -46,18 +46,58 @@ func tools() []Tool {
 		"min_severity": severitySchema(),
 		"include_pass": map[string]any{"type": "boolean", "description": "Include passing checks.", "default": true},
 	})
+	auditInput := objectSchema(map[string]any{
+		"target":       stringSchema("Container name, OCI layout path, or OCI archive path."),
+		"source":       map[string]any{"type": "string", "enum": []string{"docker", "podman", "oci", "compose", "containerd", "kubernetes"}, "default": "docker"},
+		"selector":     stringSchema("Compose service name."),
+		"endpoint":     stringSchema("CRI runtime endpoint."),
+		"namespace":    stringSchema("Kubernetes namespace."),
+		"context":      stringSchema("Kubernetes context."),
+		"kubeconfig":   stringSchema("Kubernetes kubeconfig path."),
+		"min_severity": severitySchema(),
+		"include_pass": map[string]any{"type": "boolean", "description": "Include passing checks.", "default": true},
+	}, "target")
 	return []Tool{
 		{"list", "List containers", "List all Docker containers available as scan targets.", objectSchema(nil), readOnlyAnnotations()},
 		{"get-config", "Get container config", "Read a container's masked configuration. Environment secret values are never exposed.", target, readOnlyAnnotations()},
 		{"scan-container", "Scan container", "Run Ammit's security rules against one container.", scanInput, readOnlyAnnotations()},
 		{"scan-all", "Scan all containers", "Run Ammit's security rules against all containers in deterministic name order.", allScanInput, readOnlyAnnotations()},
 		{"scan-host", "Scan Docker host", "Run Ammit's host security rules against the Docker daemon.", allScanInput, readOnlyAnnotations()},
+		{"audit", "Audit target", "Run the canonical AI-ready audit with findings, coverage, confidence, and unknowns.", auditInput, readOnlyAnnotations()},
+		{"coverage", "Get audit coverage", "Report which security domains and fields could be observed for a target.", auditInput, readOnlyAnnotations()},
+		{"attack-paths", "Explain attack paths", "Derive bounded evidence-backed paths from an audit result.", auditInput, readOnlyAnnotations()},
+		{"plan-remediation", "Plan remediation", "Produce a source-aware, non-mutating remediation plan for a finding.", remediationInput(), readOnlyAnnotations()},
+		{"verify-remediation", "Verify remediation", "Re-audit a target and verify whether a finding remains active.", verificationInput(), readOnlyAnnotations()},
+		{"compare-audits", "Compare audits", "Audit a target and compare it with another target/source.", compareInput(), readOnlyAnnotations()},
 		{"explain-rule", "Explain security rule", "Explain an Ammit rule by stable ID or name, including remediation.", objectSchema(map[string]any{
 			"id": stringSchema("Stable AMMIT-AREA-NNN rule ID or rule name."),
 		}, "id"), readOnlyAnnotations()},
 		{"stats", "Get container stats", "Read a one-shot CPU, memory, block I/O, and network sample.", target, readOnlyAnnotations()},
 		{"recommend", "Recommend container changes", "Read configuration and performance recommendations.", target, readOnlyAnnotations()},
 	}
+}
+
+func remediationInput() map[string]any {
+	return objectSchema(map[string]any{
+		"target": stringSchema("Audit target."), "finding_id": stringSchema("Stable finding ID."),
+		"source": map[string]any{"type": "string", "enum": []string{"docker", "podman", "oci", "compose", "containerd", "kubernetes"}},
+	}, "target", "finding_id")
+}
+
+func verificationInput() map[string]any {
+	return objectSchema(map[string]any{
+		"target": stringSchema("Audit target."), "finding_id": stringSchema("Stable finding ID."),
+		"baseline_path": stringSchema("Local baseline file created by ammit audit --save-baseline."),
+		"source":        map[string]any{"type": "string", "enum": []string{"docker", "podman", "oci", "compose", "containerd", "kubernetes"}},
+	}, "target", "finding_id", "baseline_path")
+}
+
+func compareInput() map[string]any {
+	return objectSchema(map[string]any{
+		"before_target": stringSchema("Baseline/current comparison target."),
+		"after_target":  stringSchema("Audited target after the change."),
+		"source":        map[string]any{"type": "string", "enum": []string{"docker", "podman", "oci", "compose", "containerd", "kubernetes"}},
+	}, "before_target", "after_target")
 }
 
 func readOnlyAnnotations() toolAnnotations {
@@ -103,6 +143,12 @@ type explainArgs struct {
 
 type scanArgs struct {
 	Target      string `json:"target,omitempty"`
+	Source      string `json:"source,omitempty"`
+	Selector    string `json:"selector,omitempty"`
+	Endpoint    string `json:"endpoint,omitempty"`
+	Namespace   string `json:"namespace,omitempty"`
+	Context     string `json:"context,omitempty"`
+	Kubeconfig  string `json:"kubeconfig,omitempty"`
 	MinSeverity string `json:"min_severity,omitempty"`
 	IncludePass *bool  `json:"include_pass,omitempty"`
 }
@@ -178,6 +224,70 @@ func (s Server) callTool(ctx context.Context, raw json.RawMessage) (toolResult, 
 			return toolResult{}, invalidParams(parseErr)
 		}
 		data, err = s.Backend.ScanHost(ctx, opts)
+	case "audit":
+		var a scanArgs
+		if parseErr := parseArgs(args, &a, "target"); parseErr != nil {
+			return toolResult{}, invalidParams(parseErr)
+		}
+		opts, parseErr := scanOptions(a)
+		if parseErr != nil {
+			return toolResult{}, invalidParams(parseErr)
+		}
+		data, err = s.Backend.Audit(ctx, a.Target, opts)
+	case "coverage":
+		var a scanArgs
+		if parseErr := parseArgs(args, &a, "target"); parseErr != nil {
+			return toolResult{}, invalidParams(parseErr)
+		}
+		opts, parseErr := scanOptions(a)
+		if parseErr != nil {
+			return toolResult{}, invalidParams(parseErr)
+		}
+		data, err = s.Backend.Coverage(ctx, a.Target, opts)
+	case "attack-paths":
+		var a scanArgs
+		if parseErr := parseArgs(args, &a, "target"); parseErr != nil {
+			return toolResult{}, invalidParams(parseErr)
+		}
+		opts, parseErr := scanOptions(a)
+		if parseErr != nil {
+			return toolResult{}, invalidParams(parseErr)
+		}
+		data, err = s.Backend.AttackPaths(ctx, a.Target, opts)
+	case "plan-remediation":
+		var a struct {
+			Target    string `json:"target"`
+			FindingID string `json:"finding_id"`
+			Source    string `json:"source"`
+		}
+		if parseErr := parseArgs(args, &a, "target", "finding_id"); parseErr != nil {
+			return toolResult{}, invalidParams(parseErr)
+		}
+		opts := ScanOptions{IncludePass: true, Source: a.Source}
+		data, err = s.Backend.PlanRemediation(ctx, a.Target, a.FindingID, opts)
+	case "verify-remediation":
+		var a struct {
+			Target       string `json:"target"`
+			FindingID    string `json:"finding_id"`
+			BaselinePath string `json:"baseline_path"`
+			Source       string `json:"source"`
+		}
+		if parseErr := parseArgs(args, &a, "target", "finding_id", "baseline_path"); parseErr != nil {
+			return toolResult{}, invalidParams(parseErr)
+		}
+		opts := ScanOptions{IncludePass: true, Source: a.Source}
+		data, err = s.Backend.VerifyRemediation(ctx, a.Target, a.FindingID, a.BaselinePath, opts)
+	case "compare-audits":
+		var a struct {
+			BeforeTarget string `json:"before_target"`
+			AfterTarget  string `json:"after_target"`
+			Source       string `json:"source"`
+		}
+		if parseErr := parseArgs(args, &a, "before_target", "after_target"); parseErr != nil {
+			return toolResult{}, invalidParams(parseErr)
+		}
+		opts := ScanOptions{IncludePass: true, Source: a.Source}
+		data, err = s.Backend.CompareAudits(ctx, a.BeforeTarget, a.AfterTarget, opts)
 	case "explain-rule":
 		var a explainArgs
 		if parseErr := parseArgs(args, &a, "id"); parseErr != nil {
@@ -266,7 +376,19 @@ func scanOptions(args scanArgs) (ScanOptions, error) {
 	if args.IncludePass != nil {
 		includePass = *args.IncludePass
 	}
-	return ScanOptions{MinSeverity: severity, IncludePass: includePass}, nil
+	source := strings.ToLower(strings.TrimSpace(args.Source))
+	if source == "" {
+		source = "docker"
+	}
+	if source != "docker" && source != "podman" && source != "oci" && source != "compose" && source != "containerd" && source != "kubernetes" {
+		return ScanOptions{}, fmt.Errorf("source must be docker, podman, oci, compose, containerd, or kubernetes")
+	}
+	return ScanOptions{
+		MinSeverity: severity, IncludePass: includePass, Source: source,
+		Selector: strings.TrimSpace(args.Selector), Endpoint: strings.TrimSpace(args.Endpoint),
+		Namespace: strings.TrimSpace(args.Namespace), Context: strings.TrimSpace(args.Context),
+		Kubeconfig: strings.TrimSpace(args.Kubeconfig),
+	}, nil
 }
 
 func invalidParams(err error) *rpcError {

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/SNellerz/Ammit/internal/docker"
+	"github.com/SNellerz/Ammit/internal/standards"
 )
 
 var updateGoldens = flag.Bool("update", false, "update golden JSON files")
@@ -29,6 +30,28 @@ func TestRuleRegistryIsComplete(t *testing.T) {
 		if rule.ID == "" || rule.Title == "" || rule.Rationale == "" ||
 			rule.Remediation.Text == "" || len(rule.References) == 0 || rule.Evaluate == nil {
 			t.Errorf("incomplete rule: %+v", rule)
+		}
+	}
+}
+
+func TestApplicableRulesDeclareInputs(t *testing.T) {
+	for _, rule := range Rules() {
+		if len(rule.Inputs) == 0 {
+			t.Errorf("rule %s declares no input requirements", rule.ID)
+		}
+
+		for _, input := range rule.Inputs {
+			if strings.TrimSpace(input.Field) == "" {
+				t.Errorf("rule %s declares an empty input", rule.ID)
+			}
+		}
+	}
+}
+
+func TestRuleStandardsMappingsAreValid(t *testing.T) {
+	for _, rule := range Rules() {
+		if err := standards.Validate(rule.Standards); err != nil {
+			t.Errorf("%s: %v", rule.ID, err)
 		}
 	}
 }

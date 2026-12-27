@@ -1,0 +1,432 @@
+{
+  "$id": "https://snellerz.github.io/Ammit/schemas/v1/audit.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "attack_paths": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "confidence": {
+            "enum": [
+              "definitive",
+              "high",
+              "medium",
+              "low"
+            ],
+            "type": "string"
+          },
+          "edges": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "confidence": {
+                  "enum": [
+                    "definitive",
+                    "high",
+                    "medium",
+                    "low"
+                  ],
+                  "type": "string"
+                },
+                "detail": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "rule_id": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "confidence",
+                "detail",
+                "from",
+                "to"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "finding_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "impact": {
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "finding_ids": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "description",
+                "id",
+                "kind"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "severity": {
+            "enum": [
+              "CRITICAL",
+              "HIGH",
+              "MEDIUM",
+              "LOW",
+              "INFO"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "confidence",
+          "edges",
+          "finding_ids",
+          "id",
+          "impact",
+          "nodes",
+          "severity"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "container_id": {
+      "type": "string"
+    },
+    "coverage": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "type": "string"
+        },
+        "domains": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "confidence": {
+                "type": "string"
+              },
+              "domain": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "integer"
+              },
+              "missing_fields": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "observed": {
+                "type": "integer"
+              },
+              "state": {
+                "enum": [
+                  "complete",
+                  "partial",
+                  "unsupported",
+                  "error",
+                  "not_requested"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "confidence",
+              "domain",
+              "fields",
+              "observed",
+              "state"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "overall": {
+          "type": "string"
+        },
+        "unknowns": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "confidence": {
+                "enum": [
+                  "definitive",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "observed",
+                  "inferred",
+                  "absent",
+                  "unsupported",
+                  "error",
+                  "not_requested",
+                  "not_applicable"
+                ],
+                "type": "string"
+              },
+              "value": {}
+            },
+            "required": [
+              "confidence",
+              "field",
+              "state"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "confidence",
+        "domains",
+        "overall"
+      ],
+      "type": "object"
+    },
+    "cve_error": {
+      "type": "string"
+    },
+    "cve_status": {
+      "type": "string"
+    },
+    "diff": {},
+    "findings": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "check": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "evidence": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "remediation": {
+            "additionalProperties": false,
+            "properties": {
+              "compose": {
+                "type": "string"
+              },
+              "docker_run": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "type": "object"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "fail",
+              "pass",
+              "info",
+              "suppressed",
+              "error",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "suppression": {
+            "additionalProperties": false,
+            "properties": {
+              "expires": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "check",
+          "detail",
+          "id",
+          "name",
+          "severity",
+          "status"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "image": {
+      "type": "string"
+    },
+    "image_id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "policy": {
+      "additionalProperties": false,
+      "properties": {
+        "fail_on": {
+          "type": "string"
+        },
+        "failed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "fail_on",
+        "failed"
+      ],
+      "type": "object"
+    },
+    "provenance": {
+      "additionalProperties": false,
+      "properties": {
+        "ammit_version": {
+          "type": "string"
+        },
+        "api_version": {
+          "type": "string"
+        },
+        "container_id": {
+          "type": "string"
+        },
+        "daemon_version": {
+          "type": "string"
+        },
+        "image_id": {
+          "type": "string"
+        },
+        "image_ref": {
+          "type": "string"
+        },
+        "ruleset_version": {
+          "type": "string"
+        },
+        "scanned_at": {
+          "type": "string"
+        },
+        "trivy_version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ammit_version",
+        "api_version",
+        "container_id",
+        "daemon_version",
+        "image_id",
+        "image_ref",
+        "ruleset_version",
+        "scanned_at",
+        "trivy_version"
+      ],
+      "type": "object"
+    },
+    "ruleset": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    },
+    "summary": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "type": "object"
+    },
+    "target": {
+      "type": "string"
+    },
+    "verdict": {
+      "enum": [
+        "WORTHY",
+        "WEIGHED",
+        "DEVOURED"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "coverage",
+    "findings",
+    "image",
+    "image_id",
+    "provenance",
+    "ruleset",
+    "source",
+    "summary",
+    "target",
+    "verdict"
+  ],
+  "title": "ammit audit report",
+  "type": "object"
+}

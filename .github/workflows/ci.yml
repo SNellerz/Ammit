@@ -49,6 +49,9 @@ jobs:
       - name: Test
         run: go test -race -coverprofile=coverage.out ./...
 
+      - name: Public conformance corpus
+        run: go run ./cmd/ammit conformance --strict
+
       - name: Dogfood ammit SARIF
         id: dogfood
         if: github.event_name == 'push'

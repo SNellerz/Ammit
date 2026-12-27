@@ -6,13 +6,14 @@ description: Integrate Ammit through stable JSON envelopes, SARIF output, schema
 
 # JSON and Automation
 
-Use `--format json`, `--format json-compact`, or `--format sarif` for machine
+Use `--format json`, `--format json-compact`, `--format ai`, or `--format sarif` for machine
 consumption. `--json` remains an alias for `--format json`.
 
 ```sh
 ammit --json ls
 ammit --json config my-api
 ammit --json scan my-api --cve
+ammit audit api --format ai
 ammit scan --all --format sarif --fail-on HIGH
 ```
 

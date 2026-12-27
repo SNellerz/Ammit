@@ -23,6 +23,18 @@ Flags may be placed before or after the command and target, so `ammit scan my-ap
 | `ammit net <target>` | Show network mode, attached networks, bindings, live counters |
 | `ammit stats <target>` | Show CPU, memory, block I/O, and network usage |
 | `ammit recommend <target>` | Show tuning recommendations |
+| `ammit audit [target]` | Run the canonical audit with coverage, confidence, and unknowns |
+| `ammit audit --source oci <path>` | Audit an OCI layout or archive without a runtime daemon |
+| `ammit audit --source podman <target>` | Audit a Podman container through its API |
+| `ammit audit --source compose <file>` | Audit normalized Compose services |
+| `ammit audit --source containerd <target>` | Audit CRI containers through read-only `crictl` |
+| `ammit audit --source kubernetes <pod>` | Audit Kubernetes pod containers through read-only `kubectl` |
+| `ammit attack-paths <target>` | Explain evidence-backed paths to host or cluster impact |
+| `ammit diff <before> <after>` | Compare saved audit baselines |
+| `ammit plan-remediation <target> --finding ID` | Plan a source-aware remediation without mutation |
+| `ammit verify-remediation <target> --finding ID --baseline <file>` | Verify a finding after remediation |
+| `ammit standards` | List standards mappings and confidence |
+| `ammit conformance --strict` | Validate the public synthetic corpus |
 | `ammit scan [target]` | Scan one container, or all containers when omitted/with `--all` |
 | `ammit host` | Scan Docker daemon and host security posture |
 | `ammit all <target>` | Run config, net, stats, recommend, scan in one pass |
@@ -41,6 +53,18 @@ ammit all api
 # Apply a CI policy across every target
 ammit scan --all --format sarif --fail-on HIGH --no-pass
 
+# Produce a compact result for an AI client
+ammit audit api --format ai
+ammit audit --source oci ./image-layout --format ai
+ammit audit --source podman api --format ai
+ammit audit --source compose compose.yaml --selector api --format ai
+ammit audit --source containerd api --format ai
+ammit audit --source kubernetes api-abc --namespace prod --selector app=api --format ai
+ammit attack-paths api --format json-compact
+ammit audit api --save-baseline baseline.json --format json-compact
+ammit verify-remediation api --baseline baseline.json --finding AMMIT-PRIV-001 --format json-compact
+ammit standards --format json-compact
+
 # Discover or explain stable rule metadata
 ammit rules --format json
 ammit explain AMMIT-PRIV-001 --format json
@@ -58,11 +82,14 @@ ammit explain AMMIT-PRIV-001 --format json
 ## Output selection
 
 Use `text` for an interactive operator view. Use `json` when you need rendered
-text and typed data in the same envelope, `json-compact` for automation, and
-`sarif` for code-scanning integrations.
+text and typed data in the same envelope, `json-compact` for automation, `ai`
+for a compact AI-oriented audit, and `sarif` for code-scanning integrations.
+Canonical audit findings may use `status: "unknown"` when a source cannot
+provide the evidence required by that rule.
 
 ```sh
 ammit version --format json-compact
+ammit audit api --format ai
 ammit scan api --format json-compact
 ```
 
