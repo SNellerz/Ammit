@@ -1,0 +1,299 @@
+{
+  "$id": "https://snellerz.github.io/Ammit/schemas/v1/scan.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "config_findings": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "check": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "evidence": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "remediation": {
+            "additionalProperties": false,
+            "properties": {
+              "compose": {
+                "type": "string"
+              },
+              "docker_run": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "type": "object"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "fail",
+              "pass",
+              "info",
+              "suppressed",
+              "error"
+            ],
+            "type": "string"
+          },
+          "suppression": {
+            "additionalProperties": false,
+            "properties": {
+              "expires": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "check",
+          "detail",
+          "id",
+          "name",
+          "severity",
+          "status"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "config_summary": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "type": "object"
+    },
+    "container_id": {
+      "type": "string"
+    },
+    "cve_enabled": {
+      "type": "boolean"
+    },
+    "cve_error": {
+      "type": "string"
+    },
+    "cve_findings": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "check": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "evidence": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "remediation": {
+            "additionalProperties": false,
+            "properties": {
+              "compose": {
+                "type": "string"
+              },
+              "docker_run": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "type": "object"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "fail",
+              "pass",
+              "info",
+              "suppressed",
+              "error"
+            ],
+            "type": "string"
+          },
+          "suppression": {
+            "additionalProperties": false,
+            "properties": {
+              "expires": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "check",
+          "detail",
+          "id",
+          "name",
+          "severity",
+          "status"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "cve_status": {
+      "type": "string"
+    },
+    "cve_summary": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "type": "object"
+    },
+    "image": {
+      "type": "string"
+    },
+    "image_id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "policy": {
+      "additionalProperties": false,
+      "properties": {
+        "fail_on": {
+          "type": "string"
+        },
+        "failed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "fail_on",
+        "failed"
+      ],
+      "type": "object"
+    },
+    "provenance": {
+      "additionalProperties": false,
+      "properties": {
+        "ammit_version": {
+          "type": "string"
+        },
+        "api_version": {
+          "type": "string"
+        },
+        "container_id": {
+          "type": "string"
+        },
+        "daemon_version": {
+          "type": "string"
+        },
+        "image_id": {
+          "type": "string"
+        },
+        "image_ref": {
+          "type": "string"
+        },
+        "ruleset_version": {
+          "type": "string"
+        },
+        "scanned_at": {
+          "type": "string"
+        },
+        "trivy_version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ammit_version",
+        "api_version",
+        "container_id",
+        "daemon_version",
+        "image_id",
+        "image_ref",
+        "ruleset_version",
+        "scanned_at",
+        "trivy_version"
+      ],
+      "type": "object"
+    },
+    "ruleset": {
+      "type": "string"
+    },
+    "verdict": {
+      "enum": [
+        "WORTHY",
+        "WEIGHED",
+        "DEVOURED"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "config_findings",
+    "config_summary",
+    "cve_enabled",
+    "image",
+    "image_id",
+    "provenance",
+    "ruleset",
+    "verdict"
+  ],
+  "title": "ammit scan report",
+  "type": "object"
+}

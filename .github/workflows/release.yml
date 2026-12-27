@@ -1,0 +1,249 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_OWNER: snellerz
+
+jobs:
+  binaries:
+    name: Binary (${{ matrix.goos }}/${{ matrix.goarch }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { goos: linux, goarch: amd64, suffix: "" }
+          - { goos: linux, goarch: arm64, suffix: "" }
+          - { goos: darwin, goarch: amd64, suffix: "" }
+          - { goos: darwin, goarch: arm64, suffix: "" }
+          - { goos: windows, goarch: amd64, suffix: ".exe" }
+          - { goos: windows, goarch: arm64, suffix: ".exe" }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      - name: Build
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          VERSION: ${{ github.ref_name }}
+          SUFFIX: ${{ matrix.suffix }}
+        run: |
+          epoch="$(git log -1 --format=%ct "$GITHUB_SHA")"
+          build_date="$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%SZ)"
+          binary="ammit_${VERSION}_${GOOS}_${GOARCH}${SUFFIX}"
+          mkdir -p dist
+          CGO_ENABLED=0 go build -trimpath \
+            -ldflags="-s -w -X main.version=$VERSION -X main.commit=$GITHUB_SHA -X main.build_date=$build_date" \
+            -o "dist/$binary" ./cmd/ammit
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binary-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/ammit_*
+          if-no-files-found: error
+
+  release:
+    name: Release artifacts
+    runs-on: ubuntu-latest
+    needs: binaries
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: binary-*
+          path: dist
+          merge-multiple: true
+
+      - name: Generate checksums and Homebrew formula
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          LC_ALL=C sha256sum ammit_* > SHA256SUMS
+          version="${GITHUB_REF_NAME#v}"
+          darwin_amd64="$(awk -v f="ammit_${GITHUB_REF_NAME}_darwin_amd64" '$2 == f { print $1 }' SHA256SUMS)"
+          darwin_arm64="$(awk -v f="ammit_${GITHUB_REF_NAME}_darwin_arm64" '$2 == f { print $1 }' SHA256SUMS)"
+          linux_amd64="$(awk -v f="ammit_${GITHUB_REF_NAME}_linux_amd64" '$2 == f { print $1 }' SHA256SUMS)"
+          linux_arm64="$(awk -v f="ammit_${GITHUB_REF_NAME}_linux_arm64" '$2 == f { print $1 }' SHA256SUMS)"
+          test -n "$darwin_amd64"
+          test -n "$darwin_arm64"
+          test -n "$linux_amd64"
+          test -n "$linux_arm64"
+          sed \
+            -e "s/__VERSION__/$version/g" \
+            -e "s/__DARWIN_AMD64_SHA256__/$darwin_amd64/g" \
+            -e "s/__DARWIN_ARM64_SHA256__/$darwin_arm64/g" \
+            -e "s/__LINUX_AMD64_SHA256__/$linux_amd64/g" \
+            -e "s/__LINUX_ARM64_SHA256__/$linux_arm64/g" \
+            ../packaging/homebrew/ammit.rb > homebrew-ammit.rb
+
+      - name: Generate SPDX SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          path: dist
+          format: spdx-json
+          output-file: dist/SBOM.spdx.json
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v4
+
+      - name: Sign release artifacts
+        env:
+          COSIGN_EXPERIMENTAL: "1"
+        run: |
+          set -euo pipefail
+          for file in dist/ammit_* dist/SBOM.spdx.json dist/SHA256SUMS; do
+            cosign sign-blob --yes \
+              --output-signature "$file.sig" \
+              --output-certificate "$file.pem" \
+              "$file"
+          done
+
+      - name: Attest binary provenance
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: |
+            dist/ammit_*_amd64
+            dist/ammit_*_arm64
+            dist/ammit_*_amd64.exe
+            dist/ammit_*_arm64.exe
+
+      - name: Extract CHANGELOG notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          awk -v version="$version" '
+            BEGIN { found = 0 }
+            !found && /^## / {
+              heading = $0
+              sub(/^## \[/, "", heading)
+              sub(/\].*$/, "", heading)
+              sub(/^## /, "", heading)
+              if (heading == version || heading == "v" version) {
+                found = 1
+                next
+              }
+            }
+            found && /^## / { exit }
+            found && length($0) > 0 { print }
+          ' CHANGELOG.md > release-notes.md
+          if ! test -s release-notes.md; then
+            awk '
+              $0 == "## Unreleased" { found = 1; next }
+              found && /^## / { exit }
+              found && length($0) > 0 { print }
+            ' CHANGELOG.md > release-notes.md
+          fi
+          test -s release-notes.md
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "ammit $GITHUB_REF_NAME" \
+            --notes-file release-notes.md
+
+  images:
+    name: Image (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    needs: binaries
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: ammit, image: ammit }
+          - { target: ammit-trivy, image: ammit-trivy }
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-qemu-action@v4
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build metadata
+        id: buildmeta
+        run: |
+          epoch="$(git log -1 --format=%ct "$GITHUB_SHA")"
+          echo "build_date=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/${{ matrix.image }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: ${{ matrix.target }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          sbom: true
+          provenance: mode=max
+          build-args: |
+            VERSION=${{ github.ref_name }}
+            COMMIT=${{ github.sha }}
+            BUILD_DATE=${{ steps.buildmeta.outputs.build_date }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v4
+
+      - name: Sign image
+        env:
+          COSIGN_EXPERIMENTAL: "1"
+        run: |
+          cosign sign --yes \
+            "${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/${{ matrix.image }}@${{ steps.build.outputs.digest }}"
+
+      - name: Attest image provenance
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/${{ matrix.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true

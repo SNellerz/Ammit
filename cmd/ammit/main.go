@@ -15,18 +15,30 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"sort"
+	"os/signal"
+	"runtime"
+	"strconv"
 	"strings"
-	"text/tabwriter"
+	"syscall"
 	"time"
 
-	"github.com/SvenNellerz/ammit/internal/docker"
-	"github.com/SvenNellerz/ammit/internal/inspect"
-	"github.com/SvenNellerz/ammit/internal/render"
-	"github.com/SvenNellerz/ammit/internal/scan"
+	"github.com/SNellerz/Ammit/internal/docker"
+	"github.com/SNellerz/Ammit/internal/output"
+	"github.com/SNellerz/Ammit/internal/policy"
+	"github.com/SNellerz/Ammit/internal/render"
+	"github.com/SNellerz/Ammit/internal/report"
+	"github.com/SNellerz/Ammit/internal/scan"
 )
 
-const version = "0.1.0"
+// version is overridable at build time:
+//
+//	go build -ldflags "-X main.version=1.2.3" ./cmd/ammit
+var (
+	version    = "0.1.0"
+	commit     = "unknown"
+	build_date = "unknown"
+)
+
 const appName = "ammit"
 
 const (
@@ -38,15 +50,47 @@ const (
 	errDockerHost      = "AMMIT_E_DOCKER_HOST"
 	errDockerConnect   = "AMMIT_E_DOCKER_CONNECT"
 	errDockerAPI       = "AMMIT_E_DOCKER_API"
+	errPolicy          = "AMMIT_E_POLICY"
+	errPolicyFailed    = "AMMIT_E_POLICY_FAILED"
 	errInternal        = "AMMIT_E_INTERNAL"
 )
 
+// exitInterrupted is the conventional exit status for SIGINT.
+const exitInterrupted = 130
+
+// cliJSON records whether the invocation asked for JSON so that main can
+// format even flag-parse failures as an envelope.
 var cliJSON bool
 
 type appError struct {
 	Code    string
 	Message string
 	Cause   error
+}
+
+func showVersion(format outputFormat, stdout io.Writer) error {
+	data := map[string]string{
+		"name":            appName,
+		"version":         version,
+		"commit":          commit,
+		"build_date":      build_date,
+		"go_version":      runtime.Version(),
+		"ruleset_version": scan.RULESET_VERSION,
+		"schema_version":  schemaVersion,
+	}
+	if cliJSON {
+		envelope := jsonEnvelope{
+			Tool: appName, Version: version, OK: true,
+			Command: "version",
+			Data:    data,
+		}
+		if format == formatJSON {
+			envelope.Output = appName + " " + version + "\n"
+		}
+		return emitJSON(envelope, stdout)
+	}
+	_, err := fmt.Fprintf(stdout, "%s %s\n", appName, version)
+	return err
 }
 
 func (e *appError) Error() string {
@@ -69,46 +113,47 @@ func (e *appError) Unwrap() error {
 	return e.Cause
 }
 
-type jsonEnvelope struct {
-	Tool    string      `json:"tool"`
-	Version string      `json:"version"`
-	OK      bool        `json:"ok"`
-	Command string      `json:"command,omitempty"`
-	Target  string      `json:"target,omitempty"`
-	Output  string      `json:"output,omitempty"`
-	Data    any         `json:"data,omitempty"`
-	Error   *jsonErrObj `json:"error,omitempty"`
-}
+type jsonEnvelope = report.Envelope
 
-type jsonErrObj struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-}
+const schemaVersion = "1"
+
+type jsonErrObj = report.JSONError
 
 func main() {
-	if err := run(os.Args[1:]); err != nil {
-		if cliJSON {
-			_ = emitJSON(jsonEnvelope{
-				Tool:    appName,
-				Version: version,
-				OK:      false,
-				Error: &jsonErrObj{
-					Code:    errorCode(err),
-					Message: err.Error(),
-				},
-			}, os.Stderr)
-		} else {
-			fmt.Fprintln(os.Stderr, render.Red("error: ")+"["+errorCode(err)+"] "+err.Error())
-		}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	err := runWithIO(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
+	if err == nil {
+		return
+	}
+	if errors.Is(err, context.Canceled) {
+		os.Exit(exitInterrupted)
+	}
+	if errorCode(err) == errPolicyFailed {
 		os.Exit(exitCode(err))
 	}
+	if cliJSON {
+		_ = emitJSON(jsonEnvelope{
+			Tool:    appName,
+			Version: version,
+			OK:      false,
+			Error: &jsonErrObj{
+				Code:    errorCode(err),
+				Message: err.Error(),
+			},
+		}, os.Stderr)
+	} else {
+		fmt.Fprintln(os.Stderr, render.Red("error: ")+"["+errorCode(err)+"] "+err.Error())
+	}
+	os.Exit(exitCode(err))
 }
 
 func usageText() string {
 	return appName + ` ` + version + ` - devourer of unworthy containers
 
 USAGE:
-    ammit [global flags] <command> [target]
+    ammit [flags] <command> [target] [flags]
 
 COMMANDS:
     ls                 List containers (the targets you can debug)
@@ -116,126 +161,359 @@ COMMANDS:
     net <target>       Show network settings and live traffic counters
     stats <target>     Show live memory, CPU and IO usage with bars
     recommend <target> Suggest configuration and tuning improvements
-    scan <target>      Security scan: config checks (+ CVEs if trivy present)
+    scan [target]      Security scan for one container, or all when omitted
+    host               Security scan: Docker daemon and host posture
     all <target>       Run config, net, stats, recommend and scan together
+    rules              List the complete registered security rule catalogue
+    explain <ID|name>  Explain a registered rule and its remediation
+    mcp                Run the read-only JSON-RPC MCP server on stdio
+    version            Show version and build metadata
+    help               Show this help
 
-GLOBAL FLAGS:
-    -H, --host string   Docker host (default: $DOCKER_HOST or unix socket)
-        --no-color      Disable coloured output
-        --json          Emit machine-readable JSON output
-        --cve           In scan/all, also run CVE scan via trivy
-		--watch         Stream live stats (stats command only)
-		--watch-interval duration
-						Refresh interval for --watch (default: 2s)
-    -h, --help          Show this help
-    -v, --version       Show version
+FLAGS (may appear before or after the command):
+    -H, --host string          Docker host (default: $DOCKER_HOST or unix socket)
+        --no-color             Disable coloured output
+        --format string        Output format: text, json, json-compact, sarif (default: text)
+        --json                 Alias for --format json
+        --policy path          Policy file (default: ./.ammit.json or XDG config)
+        --fail-on severity     Fail with exit 20 at CRITICAL, HIGH, MEDIUM, LOW, or INFO
+        --min-severity level   Hide findings below CRITICAL, HIGH, MEDIUM, LOW, or INFO
+        --no-pass              Omit passing checks from scan output
+        --all                  Scan every container (scan command only)
+        --cve                  In scan/all, also run CVE scan via trivy
+        --trivy-scanners list  Trivy scanners: vuln,secret,misconfig (default: vuln)
+        --trivy-timeout dur    Trivy scan timeout (default: 5m)
+        --trivy-offline        Skip database updates and use Trivy offline scanning
+        --trivy-severity list  Limit Trivy results by severity
+        --timeout dur          Docker API request timeout (default: 30s)
+        --image-max-age dur    Maximum container image age in scan/all (default: 180d)
+        --watch                Stream live stats (stats command only)
+        --watch-interval dur   Refresh interval for --watch (default: 2s)
+    -h, --help                 Show this help
+    -v, --version              Show version
 
 EXAMPLES:
     ammit ls
     ammit all my-api
     ammit stats 3f9a
-	ammit --watch stats 3f9a
-	ammit --watch --watch-interval 1s stats 3f9a
-    ammit scan --cve nginx-prod
+    ammit stats 3f9a --watch
+    ammit stats 3f9a --watch --watch-interval 1s
+    ammit scan nginx-prod --cve
+    ammit scan --all --format sarif --fail-on HIGH
+    ammit host
     ammit --json scan api
+
+ENVIRONMENT:
+    DOCKER_HOST                     Daemon address (unix:///path, tcp://host:port)
+    NO_COLOR                        Disable coloured output
+    AMMIT_INSECURE_DOCKER_HOST=1    Allow plain-HTTP tcp:// hosts
+    AMMIT_MASK_ENV=strict           Mask every env value unless allow-listed
+    AMMIT_ENV_MASK=A,B              Always mask these env keys
+    AMMIT_ENV_UNMASK=C,D            Never mask these env keys
 
 The target is a container name or (short) ID.
 `
 }
 
-func usage() {
-	fmt.Print(usageText())
+type options struct {
+	host          string
+	noColor       bool
+	showVersion   bool
+	withCVE       bool
+	jsonOut       bool
+	watch         bool
+	watchInterval time.Duration
+	timeout       time.Duration
+	imageMaxAge   time.Duration
+	format        string
+	failOn        string
+	policyPath    string
+	minSeverity   string
+	noPass        bool
+	allContainers bool
+	trivyScanners string
+	trivyTimeout  time.Duration
+	trivyOffline  bool
+	trivySeverity string
 }
 
-func run(args []string) error {
+type outputFormat string
+
+const (
+	formatText        outputFormat = "text"
+	formatJSON        outputFormat = "json"
+	formatJSONCompact outputFormat = "json-compact"
+	formatSARIF       outputFormat = "sarif"
+)
+
+type durationValue struct {
+	value     *time.Duration
+	allowDays bool
+}
+
+func (v durationValue) String() string {
+	if v.value == nil {
+		return ""
+	}
+	return v.value.String()
+}
+
+func (v durationValue) Set(raw string) error {
+	duration, err := time.ParseDuration(raw)
+	if err != nil && v.allowDays && strings.HasSuffix(strings.ToLower(raw), "d") {
+		days, parseErr := strconv.ParseFloat(strings.TrimSpace(raw[:len(raw)-1]), 64)
+		if parseErr == nil {
+			duration = time.Duration(days * float64(24*time.Hour))
+			err = nil
+		}
+	}
+	if err != nil {
+		return err
+	}
+	*v.value = duration
+	return nil
+}
+
+// parseArgs parses flags and positionals, allowing flags to appear after the
+// command and target (Go's flag package stops at the first positional).
+func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
+	var positionals []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return nil, err
+		}
+		rest := fs.Args()
+		consumed := len(args) - len(rest)
+		if consumed > 0 && args[consumed-1] == "--" {
+			return append(positionals, rest...), nil
+		}
+		i := 0
+		for i < len(rest) && (rest[i] == "-" || !strings.HasPrefix(rest[i], "-")) {
+			positionals = append(positionals, rest[i])
+			i++
+		}
+		if i == len(rest) {
+			return positionals, nil
+		}
+		args = rest[i:]
+	}
+}
+
+func run(ctx context.Context, args []string, stdout io.Writer) error {
+	return runWithIO(ctx, args, strings.NewReader(""), stdout, io.Discard)
+}
+
+func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	cliJSON = wantsJSON(args)
+	render.SetOutput(stdout)
+	defer render.SetOutput(nil)
 
 	fs := flag.NewFlagSet(appName, flag.ContinueOnError)
-	if cliJSON {
-		fs.SetOutput(io.Discard)
-	} else {
-		fs.SetOutput(os.Stderr)
-	}
-	fs.Usage = usage
+	fs.SetOutput(io.Discard)
+	fs.Usage = func() {}
 
-	var host string
-	var noColor, showVer, withCVE, jsonOut, watch bool
-	watchInterval := 2 * time.Second
-	fs.StringVar(&host, "host", "", "Docker host")
-	fs.StringVar(&host, "H", "", "Docker host (shorthand)")
-	fs.BoolVar(&noColor, "no-color", false, "disable colour")
-	fs.BoolVar(&jsonOut, "json", false, "emit json output")
-	fs.BoolVar(&showVer, "version", false, "show version")
-	fs.BoolVar(&showVer, "v", false, "show version")
-	fs.BoolVar(&withCVE, "cve", false, "run CVE scan via trivy")
-	fs.BoolVar(&watch, "watch", false, "stream live stats (stats command only)")
-	fs.DurationVar(&watchInterval, "watch-interval", watchInterval, "refresh interval for --watch")
+	var opt options
+	opt.watchInterval = 2 * time.Second
+	opt.timeout = 30 * time.Second
+	opt.imageMaxAge = 180 * 24 * time.Hour
+	opt.trivyScanners = "vuln"
+	opt.trivyTimeout = 5 * time.Minute
+	opt.format = string(formatText)
+	fs.StringVar(&opt.host, "host", "", "Docker host")
+	fs.StringVar(&opt.host, "H", "", "Docker host (shorthand)")
+	fs.BoolVar(&opt.noColor, "no-color", false, "disable colour")
+	fs.BoolVar(&opt.jsonOut, "json", false, "emit json output")
+	fs.StringVar(&opt.format, "format", opt.format, "output format")
+	fs.StringVar(&opt.failOn, "fail-on", "", "exit 20 for findings at or above severity")
+	fs.StringVar(&opt.policyPath, "policy", "", "policy file path")
+	fs.StringVar(&opt.minSeverity, "min-severity", "", "minimum finding severity")
+	fs.BoolVar(&opt.noPass, "no-pass", false, "omit passing checks")
+	fs.BoolVar(&opt.allContainers, "all", false, "scan all containers")
+	fs.BoolVar(&opt.showVersion, "version", false, "show version")
+	fs.BoolVar(&opt.showVersion, "v", false, "show version")
+	fs.BoolVar(&opt.withCVE, "cve", false, "run CVE scan via trivy")
+	fs.StringVar(&opt.trivyScanners, "trivy-scanners", opt.trivyScanners, "Trivy scanners (vuln,secret,misconfig)")
+	fs.DurationVar(&opt.trivyTimeout, "trivy-timeout", opt.trivyTimeout, "Trivy scan timeout")
+	fs.BoolVar(&opt.trivyOffline, "trivy-offline", false, "skip Trivy database updates and scan offline")
+	fs.StringVar(&opt.trivySeverity, "trivy-severity", "", "Trivy severity filter")
+	fs.BoolVar(&opt.watch, "watch", false, "stream live stats (stats command only)")
+	fs.DurationVar(&opt.watchInterval, "watch-interval", opt.watchInterval, "refresh interval for --watch")
+	fs.DurationVar(&opt.timeout, "timeout", opt.timeout, "Docker API request timeout")
+	fs.Var(durationValue{value: &opt.imageMaxAge, allowDays: true}, "image-max-age", "maximum image age for image checks")
 
-	if err := fs.Parse(args); err != nil {
-		return &appError{Code: errInvalidFlags, Message: err.Error(), Cause: err}
+	positionals, err := parseArgs(fs, args)
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			format, formatErr := parseOutputFormat(opt.format, opt.jsonOut)
+			if formatErr != nil {
+				return formatErr
+			}
+			if err := validateSARIFCommand(format, "help"); err != nil {
+				return err
+			}
+			return showHelp(format, stdout)
+		}
+		return &appError{Code: errInvalidFlags, Message: err.Error() + "; run 'ammit --help' for usage", Cause: err}
 	}
-	cliJSON = jsonOut
-	if jsonOut {
+	cliJSON = opt.jsonOut
+	format, err := parseOutputFormat(opt.format, opt.jsonOut)
+	if err != nil {
+		return err
+	}
+	cliJSON = format == formatJSON || format == formatJSONCompact
+	failOn, err := parseSeverityFlag("--fail-on", opt.failOn)
+	if err != nil {
+		return err
+	}
+	minSeverity, err := parseSeverityFlag("--min-severity", opt.minSeverity)
+	if err != nil {
+		return err
+	}
+	if cliJSON || format == formatSARIF || opt.noColor {
 		render.SetColor(false)
 	}
-	if noColor {
-		render.SetColor(false)
-	}
-	if showVer {
-		if jsonOut {
-			return emitJSON(jsonEnvelope{
-				Tool:    appName,
-				Version: version,
-				OK:      true,
-				Command: "version",
-				Output:  appName + " " + version + "\n",
-				Data: map[string]any{
-					"name":    appName,
-					"version": version,
-				},
-			}, os.Stdout)
+
+	if opt.showVersion {
+		if err := validateSARIFCommand(format, "version"); err != nil {
+			return err
 		}
-		fmt.Println(appName + " " + version)
-		return nil
+		return showVersion(format, stdout)
 	}
 
-	rest := fs.Args()
-	if len(rest) == 0 {
-		if jsonOut {
-			return emitJSON(jsonEnvelope{
-				Tool:    appName,
-				Version: version,
-				OK:      true,
-				Command: "help",
-				Output:  usageText(),
-				Data: map[string]any{
-					"usage": usageText(),
-				},
-			}, os.Stdout)
+	if len(positionals) == 0 {
+		if err := validateSARIFCommand(format, "help"); err != nil {
+			return err
 		}
-		usage()
-		return nil
+		return showHelp(format, stdout)
 	}
-	cmd := rest[0]
+	cmd := positionals[0]
 	target := ""
-	if len(rest) > 1 {
-		target = rest[1]
+	if len(positionals) > 1 {
+		target = positionals[1]
 	}
-	if watch && cmd != "stats" {
+	if len(positionals) > 2 {
+		return &appError{Code: errInvalidFlags, Message: fmt.Sprintf("unexpected extra arguments: %s", strings.Join(positionals[2:], " "))}
+	}
+
+	switch cmd {
+	case "help":
+		if err := validateSARIFCommand(format, cmd); err != nil {
+			return err
+		}
+		return showHelp(format, stdout)
+	case "version":
+		if err := validateSARIFCommand(format, cmd); err != nil {
+			return err
+		}
+		if target != "" {
+			return &appError{Code: errInvalidFlags, Message: "version command does not accept a target"}
+		}
+		return showVersion(format, stdout)
+	case "ls", "config", "net", "stats", "recommend", "scan", "host", "all", "rules", "explain", "mcp":
+	default:
+		return &appError{Code: errUnknownCommand, Message: fmt.Sprintf("unknown command %q; run 'ammit --help' for usage", cmd)}
+	}
+	if err := validateSARIFCommand(format, cmd); err != nil {
+		return err
+	}
+	if cmd == "mcp" {
+		if target != "" {
+			return &appError{Code: errInvalidFlags, Message: "mcp command does not accept a target"}
+		}
+		if format != formatText || opt.jsonOut {
+			return &appError{Code: errInvalidFlags, Message: "mcp output is protocol-only; do not set --format or --json"}
+		}
+		if opt.watch || opt.allContainers || opt.withCVE || opt.failOn != "" || opt.minSeverity != "" || opt.noPass {
+			return &appError{Code: errInvalidFlags, Message: "MCP tool options are supplied per tools/call request"}
+		}
+		if opt.timeout <= 0 {
+			return &appError{Code: errInvalidFlags, Message: "--timeout must be greater than 0"}
+		}
+		if opt.imageMaxAge <= 0 {
+			return &appError{Code: errInvalidFlags, Message: "--image-max-age must be greater than 0"}
+		}
+		if opt.trivyScanners != "vuln" || opt.trivyTimeout != 5*time.Minute || opt.trivyOffline || opt.trivySeverity != "" {
+			return &appError{Code: errInvalidFlags, Message: "Trivy options are not exposed by ammit mcp"}
+		}
+		return runMCP(ctx, stdin, stdout, stderr, opt)
+	}
+	if opt.watch && cmd != "stats" {
 		return &appError{Code: errInvalidFlags, Message: "--watch is only supported with the stats command"}
 	}
-	if watch && jsonOut {
-		return &appError{Code: errInvalidFlags, Message: "--watch cannot be combined with --json"}
+	if opt.watch && format != formatText {
+		return &appError{Code: errInvalidFlags, Message: "--watch requires text output"}
 	}
-	if watch && watchInterval <= 0 {
+	if opt.watch && opt.watchInterval <= 0 {
 		return &appError{Code: errInvalidFlags, Message: "--watch-interval must be greater than 0"}
 	}
+	if opt.timeout <= 0 {
+		return &appError{Code: errInvalidFlags, Message: "--timeout must be greater than 0"}
+	}
+	if opt.imageMaxAge <= 0 {
+		return &appError{Code: errInvalidFlags, Message: "--image-max-age must be greater than 0"}
+	}
+	if opt.trivyTimeout <= 0 {
+		return &appError{Code: errInvalidFlags, Message: "--trivy-timeout must be greater than 0"}
+	}
+	trivyOptions := scan.TrivyOptions{
+		Scanners: opt.trivyScanners, Timeout: opt.trivyTimeout,
+		Offline: opt.trivyOffline, Severity: opt.trivySeverity,
+	}
+	if err := scan.ValidateTrivyOptions(trivyOptions); err != nil {
+		return &appError{Code: errInvalidFlags, Message: err.Error(), Cause: err}
+	}
+	if cmd == "host" && target != "" {
+		return &appError{Code: errInvalidFlags, Message: "host command does not accept a target"}
+	}
+	if opt.allContainers && cmd != "scan" {
+		return &appError{Code: errInvalidFlags, Message: "--all is only supported with the scan command"}
+	}
+	if cmd == "rules" {
+		if target != "" {
+			return &appError{Code: errInvalidFlags, Message: "rules command does not accept a target"}
+		}
+		if format == formatSARIF {
+			return &appError{Code: errInvalidFlags, Message: "--format sarif is only supported for scan, host, and all"}
+		}
+		rep := collectRules()
+		return emitReport(stdout, format, cmd, "", func() error { return renderRules(rep) }, rep)
+	}
+	if cmd == "explain" {
+		if target == "" {
+			return &appError{Code: errTargetRequired, Message: "explain requires a rule ID or name"}
+		}
+		if format == formatSARIF {
+			return &appError{Code: errInvalidFlags, Message: "--format sarif is only supported for scan, host, and all"}
+		}
+		rule, ok := scan.Lookup(target)
+		if !ok {
+			return &appError{Code: errInvalidFlags, Message: fmt.Sprintf("unknown rule %q", target)}
+		}
+		rep := catalogRule(rule)
+		return emitReport(stdout, format, cmd, target, func() error { return renderExplanation(rep) }, rep)
+	}
 
-	cli, err := docker.New(host)
+	var activePolicy *policy.Policy
+	if cmd == "scan" || cmd == "host" || cmd == "all" {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return &appError{Code: errInternal, Message: "determine current directory", Cause: err}
+		}
+		activePolicy, err = policy.Discover(opt.policyPath, cwd)
+		if err != nil {
+			return &appError{Code: errPolicy, Message: err.Error(), Cause: err}
+		}
+		if failOn == "" && activePolicy != nil && activePolicy.FailOn != "" {
+			failOn = scan.Severity(activePolicy.FailOn)
+		}
+	} else if opt.policyPath != "" {
+		return &appError{Code: errInvalidFlags, Message: "--policy is only supported with scan, host, and all"}
+	}
+
+	cli, err := docker.New(opt.host, docker.WithTimeout(opt.timeout))
 	if err != nil {
 		return &appError{Code: errDockerHost, Message: err.Error(), Cause: err}
 	}
-	ctx := context.Background()
 	if err := cli.Ping(ctx); err != nil {
 		return &appError{
 			Code:    errDockerConnect,
@@ -244,171 +522,254 @@ func run(args []string) error {
 		}
 	}
 
-	var execute func() error
-	var buildData func() (any, error)
-	switch cmd {
-	case "ls":
-		execute = func() error { return cmdLs(ctx, cli) }
-		buildData = func() (any, error) { return buildLsData(ctx, cli) }
-	case "config":
-		execute = func() error { return withTarget(ctx, cli, target, cmdConfig) }
-		buildData = func() (any, error) {
-			ins, err := resolveInspection(ctx, cli, target)
-			if err != nil {
-				return nil, err
-			}
-			return buildConfigData(ins), nil
+	emit := func(renderFn func() error, data any) error {
+		// Collectors degrade gracefully on partial failures (e.g. stats
+		// unavailable), but an interrupted run must not masquerade as success.
+		if err := ctx.Err(); err != nil {
+			return err
 		}
-	case "net":
-		execute = func() error { return withTarget(ctx, cli, target, cmdNet) }
-		buildData = func() (any, error) {
-			ins, err := resolveInspection(ctx, cli, target)
-			if err != nil {
-				return nil, err
-			}
-			return buildNetData(ctx, cli, ins), nil
-		}
-	case "stats":
-		execute = func() error {
-			if watch {
-				return withTarget(ctx, cli, target, func(ctx context.Context, cli *docker.Client, ins *docker.Inspection) error {
-					return cmdStatsWatch(ctx, cli, ins, watchInterval)
-				})
-			}
-			return withTarget(ctx, cli, target, cmdStats)
-		}
-		buildData = func() (any, error) {
-			ins, err := resolveInspection(ctx, cli, target)
-			if err != nil {
-				return nil, err
-			}
-			return buildStatsData(ctx, cli, ins)
-		}
-	case "recommend":
-		execute = func() error { return withTarget(ctx, cli, target, cmdRecommend) }
-		buildData = func() (any, error) {
-			ins, err := resolveInspection(ctx, cli, target)
-			if err != nil {
-				return nil, err
-			}
-			return buildRecommendData(ctx, cli, ins), nil
-		}
-	case "scan":
-		execute = func() error {
-			return withTarget(ctx, cli, target, func(ctx context.Context, cli *docker.Client, ins *docker.Inspection) error {
-				return cmdScan(ctx, cli, ins, withCVE)
-			})
-		}
-		buildData = func() (any, error) {
-			ins, err := resolveInspection(ctx, cli, target)
-			if err != nil {
-				return nil, err
-			}
-			return buildScanData(ctx, ins, withCVE), nil
-		}
-	case "all":
-		execute = func() error {
-			return withTarget(ctx, cli, target, func(ctx context.Context, cli *docker.Client, ins *docker.Inspection) error {
-				if err := cmdConfig(ctx, cli, ins); err != nil {
-					return err
-				}
-				if err := cmdNet(ctx, cli, ins); err != nil {
-					return err
-				}
-				if err := cmdStats(ctx, cli, ins); err != nil {
-					return err
-				}
-				if err := cmdRecommend(ctx, cli, ins); err != nil {
-					return err
-				}
-				return cmdScan(ctx, cli, ins, withCVE)
-			})
-		}
-		buildData = func() (any, error) {
-			ins, err := resolveInspection(ctx, cli, target)
-			if err != nil {
-				return nil, err
-			}
-			return buildAllData(ctx, cli, ins, withCVE), nil
-		}
-	case "help":
-		execute = func() error {
-			usage()
-			return nil
-		}
-		buildData = func() (any, error) {
-			return map[string]any{"usage": usageText()}, nil
-		}
-	default:
-		if !jsonOut {
-			usage()
-		}
-		return &appError{Code: errUnknownCommand, Message: fmt.Sprintf("unknown command %q", cmd)}
+		return emitReport(stdout, format, cmd, target, renderFn, data)
 	}
 
-	if jsonOut {
-		out, err := captureStdout(execute)
+	if cmd == "ls" {
+		rep, err := collectLs(ctx, cli)
 		if err != nil {
 			return err
 		}
-		var data any
-		if buildData != nil {
-			data, err = buildData()
-			if err != nil {
-				return err
+		return emit(func() error { return renderLs(rep) }, rep)
+	}
+	if cmd == "host" {
+		rep, err := collectHost(ctx, cli, opt.imageMaxAge, scanRunOptions{
+			MinSeverity: minSeverity, IncludePass: !opt.noPass, FailOn: failOn, Policy: activePolicy,
+		})
+		if err != nil {
+			return err
+		}
+		err = emit(func() error { renderHost(rep); return nil }, rep)
+		return policyError(err, rep.Policy)
+	}
+	if cmd == "scan" && (target == "" || opt.allContainers) {
+		if target != "" && opt.allContainers {
+			return &appError{Code: errInvalidFlags, Message: "scan target and --all are mutually exclusive"}
+		}
+		rep, err := collectScanAll(ctx, cli, opt.imageMaxAge, scanRunOptions{
+			WithCVE: opt.withCVE, MinSeverity: minSeverity, IncludePass: !opt.noPass, Trivy: trivyOptions,
+			Policy: activePolicy, FailOn: failOn,
+		})
+		if err != nil {
+			return err
+		}
+		rep.Policy = nil
+		if failOn != "" {
+			rep.Policy = &policyReport{FailOn: string(failOn)}
+			for _, result := range rep.Results {
+				mergePolicy(&rep.Policy, result.Policy)
 			}
 		}
-		return emitJSON(jsonEnvelope{
-			Tool:    appName,
-			Version: version,
-			OK:      true,
-			Command: cmd,
-			Target:  target,
-			Output:  out,
-			Data:    data,
-		}, os.Stdout)
+		err = emit(func() error { renderScanAll(rep); return nil }, rep)
+		return policyError(err, rep.Policy)
 	}
 
-	return execute()
+	ins, err := resolveInspection(ctx, cli, target)
+	if err != nil {
+		return err
+	}
+	s := newSession(ctx, cli, ins, opt.imageMaxAge)
+
+	switch cmd {
+	case "config":
+		rep := s.collectConfig()
+		return emit(func() error { renderConfig(rep); return nil }, rep)
+	case "net":
+		rep := s.collectNet()
+		return emit(func() error { renderNet(rep); return nil }, rep)
+	case "stats":
+		if opt.watch {
+			return runWatch(ctx, s, opt.watchInterval)
+		}
+		rep, err := s.collectStats()
+		if err != nil {
+			return err
+		}
+		return emit(func() error { renderStats(rep); return nil }, rep)
+	case "recommend":
+		rep := s.collectRecommend()
+		return emit(func() error { renderRecommend(rep); return nil }, rep)
+	case "scan":
+		rep := s.collectScan(scanRunOptions{
+			WithCVE: opt.withCVE, MinSeverity: minSeverity, IncludePass: !opt.noPass, Trivy: trivyOptions,
+			Policy: activePolicy, FailOn: failOn,
+		})
+		err := emit(func() error { renderScan(rep); return nil }, rep)
+		return policyError(err, rep.Policy)
+	case "all":
+		rep := s.collectAll(scanRunOptions{
+			WithCVE: opt.withCVE, MinSeverity: minSeverity, IncludePass: !opt.noPass, Trivy: trivyOptions,
+			Policy: activePolicy, FailOn: failOn,
+		})
+		err := emit(func() error { renderAll(rep); return nil }, rep)
+		return policyError(err, rep.Scan.Policy)
+	}
+	return &appError{Code: errInternal, Message: "unreachable command dispatch"}
 }
 
-func captureStdout(fn func() error) (string, error) {
-	oldStdout := os.Stdout
-	r, w, err := os.Pipe()
+// runWatch re-samples and re-renders live stats until the context is
+// cancelled (Ctrl+C) or the daemon returns an error.
+func runWatch(ctx context.Context, s *session, interval time.Duration) error {
+	rep, err := s.collectStats()
 	if err != nil {
-		return "", &appError{Code: errInternal, Message: "failed to create stdout pipe", Cause: err}
+		return err
 	}
-	type readResult struct {
-		buf bytes.Buffer
-		err error
+	renderStats(rep)
+	if !rep.Running {
+		return nil
 	}
-	resCh := make(chan readResult, 1)
-	go func() {
-		defer r.Close()
-		var rr readResult
-		_, rr.err = io.Copy(&rr.buf, r)
-		resCh <- rr
-	}()
 
-	os.Stdout = w
-	runErr := fn()
-	_ = w.Close()
-	os.Stdout = oldStdout
-
-	rr := <-resCh
-	if rr.err != nil {
-		if runErr != nil {
-			return "", runErr
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case ts := <-ticker.C:
+			s.resample()
+			rep, err := s.collectStats()
+			if err != nil {
+				if errors.Is(err, context.Canceled) {
+					return nil
+				}
+				return err
+			}
+			renderWatchTick(ts)
+			renderStats(rep)
 		}
-		return "", &appError{Code: errInternal, Message: "failed to capture command output", Cause: rr.err}
 	}
-	if runErr != nil {
-		return "", runErr
+}
+
+// emitReport renders a report as text, or - in JSON mode - captures that text
+// and wraps it together with the typed data in a single envelope.
+func emitReport(stdout io.Writer, format outputFormat, cmd, target string, renderFn func() error, data any) error {
+	switch format {
+	case formatText:
+		return renderFn()
+	case formatSARIF:
+		targets := sarifTargets(target, data)
+		return output.WriteSARIFTargets(stdout, version, targets)
 	}
-	return rr.buf.String(), nil
+	var buf bytes.Buffer
+	envelope := jsonEnvelope{
+		Tool: appName, Version: version, OK: true, Command: cmd, Target: target, Data: data,
+	}
+	if format == formatJSON {
+		render.SetOutput(&buf)
+		err := renderFn()
+		render.SetOutput(stdout)
+		if err != nil {
+			return err
+		}
+		envelope.Output = buf.String()
+	}
+	return emitJSON(envelope, stdout)
+}
+
+func showHelp(format outputFormat, stdout io.Writer) error {
+	if format == formatJSON || format == formatJSONCompact {
+		envelope := jsonEnvelope{
+			Tool: appName, Version: version, OK: true,
+			Command: "help",
+			Data:    helpData(),
+		}
+
+		if format == formatJSON {
+			envelope.Output = usageText()
+		}
+		return emitJSON(envelope, stdout)
+	}
+	_, err := io.WriteString(stdout, usageText())
+	return err
+}
+
+type helpCommand struct {
+	Name    string `json:"name"`
+	Usage   string `json:"usage"`
+	Summary string `json:"summary"`
+}
+
+type helpFlag struct {
+	Name    string `json:"name"`
+	Usage   string `json:"usage"`
+	Default string `json:"default,omitempty"`
+}
+
+type helpExitCode struct {
+	Code int    `json:"code"`
+	Name string `json:"name"`
+	When string `json:"when"`
+}
+
+func helpData() any {
+	return struct {
+		Usage     string         `json:"usage"`
+		Commands  []helpCommand  `json:"commands"`
+		Flags     []helpFlag     `json:"flags"`
+		ExitCodes []helpExitCode `json:"exit_codes"`
+	}{
+		Usage: usageText(),
+		Commands: []helpCommand{
+			{"ls", "ammit ls", "List available containers"},
+			{"config", "ammit config <target>", "Show container configuration"},
+			{"net", "ammit net <target>", "Show networking and traffic"},
+			{"stats", "ammit stats <target>", "Show live resource usage"},
+			{"recommend", "ammit recommend <target>", "Suggest configuration improvements"},
+			{"scan", "ammit scan [target] [--all]", "Run registered security rules"},
+			{"host", "ammit host", "Scan Docker daemon posture"},
+			{"all", "ammit all <target>", "Collect every container report"},
+			{"rules", "ammit rules [--format json]", "List the complete rule catalogue"},
+			{"explain", "ammit explain <ID|name>", "Explain a rule and remediation"},
+			{"mcp", "ammit mcp", "Run the read-only newline-delimited MCP server"},
+			{"version", "ammit version [--format json]", "Show version and build metadata"},
+			{"help", "ammit help", "Show command help"},
+		},
+		Flags: []helpFlag{
+			{"-H, --host", "Docker host", "$DOCKER_HOST"},
+			{"--no-color", "Disable coloured output", "false"},
+			{"--format", "text, json, json-compact, or sarif", "text"},
+			{"--json", "Alias for --format json", "false"},
+			{"--policy", "Policy file path", "auto-discover"},
+			{"--fail-on", "Policy severity threshold", "none"},
+			{"--min-severity", "Hide lower-severity findings", "none"},
+			{"--no-pass", "Omit passing findings", "false"},
+			{"--all", "Scan every container", "false"},
+			{"--cve", "Run Trivy image scanning", "false"},
+			{"--trivy-scanners", "vuln, secret, and/or misconfig", "vuln"},
+			{"--trivy-timeout", "Trivy execution timeout", "5m"},
+			{"--trivy-offline", "Use Trivy offline mode", "false"},
+			{"--trivy-severity", "Trivy severity filter", "all"},
+			{"--timeout", "Docker API timeout", "30s"},
+			{"--image-max-age", "Maximum image age", "180d"},
+			{"--watch", "Stream stats", "false"},
+			{"--watch-interval", "Stats refresh interval", "2s"},
+		},
+		ExitCodes: []helpExitCode{
+			{0, "success", "Command completed successfully"},
+			{1, "internal", "Unexpected internal failure"},
+			{2, "invalid", "Invalid flags or policy"},
+			{3, "unknown-command", "Unknown command"},
+			{4, "target-required", "A required target was omitted"},
+			{5, "target-not-found", "Container target was not found"},
+			{6, "target-ambiguous", "Container target matched multiple containers"},
+			{10, "docker-host", "Docker host address is invalid"},
+			{11, "docker-connect", "Docker daemon cannot be reached"},
+			{12, "docker-api", "Docker API request failed"},
+			{20, "policy-failed", "A finding met the --fail-on threshold"},
+			{130, "interrupted", "Process received SIGINT or SIGTERM"},
+		},
+	}
 }
 
 func emitJSON(v jsonEnvelope, out io.Writer) error {
+	v.SchemaVersion = schemaVersion
+	v.GeneratedAt = time.Now().UTC().Format(time.RFC3339)
 	enc := json.NewEncoder(out)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(v); err != nil {
@@ -443,632 +804,134 @@ func exitCode(err error) int {
 		return 11
 	case errDockerAPI:
 		return 12
+	case errPolicy:
+		return 2
+	case errPolicyFailed:
+		return 20
 	default:
 		return 1
 	}
 }
 
+// wantsJSON pre-scans raw args so that even flag-parse errors are reported as
+// JSON when the caller asked for it.
 func wantsJSON(args []string) bool {
-	for _, a := range args {
-		if a == "--json" {
+	for i, a := range args {
+		if a == "--" {
+			return false
+		}
+		switch strings.TrimLeft(a, "-") {
+		case "json", "json=true", "json=1":
+			if strings.HasPrefix(a, "-") {
+				return true
+			}
+		}
+		if a == "--format=json" || a == "--format=json-compact" {
 			return true
+		}
+		if (a == "--format" || a == "-format") && i+1 < len(args) {
+			return args[i+1] == "json" || args[i+1] == "json-compact"
 		}
 	}
 	return false
 }
 
-// withTarget resolves a target ref, inspects it, and hands the inspection to fn.
-func withTarget(ctx context.Context, cli *docker.Client, target string,
-	fn func(context.Context, *docker.Client, *docker.Inspection) error) error {
-	ins, err := resolveInspection(ctx, cli, target)
-	if err != nil {
-		return err
-	}
-	return fn(ctx, cli, ins)
-}
-
-func resolveInspection(ctx context.Context, cli *docker.Client, target string) (*docker.Inspection, error) {
-	if target == "" {
-		return nil, &appError{Code: errTargetRequired, Message: "this command needs a target container (name or ID); try 'ammit ls'"}
-	}
-	sum, err := cli.Resolve(ctx, target)
-	if err != nil {
-		if strings.Contains(err.Error(), "ambiguous") {
-			return nil, &appError{Code: errTargetAmbiguous, Message: err.Error(), Cause: err}
+func parseOutputFormat(value string, jsonAlias bool) (outputFormat, error) {
+	format := outputFormat(strings.ToLower(strings.TrimSpace(value)))
+	if jsonAlias {
+		if format != formatText && format != formatJSON {
+			return "", &appError{Code: errInvalidFlags, Message: "--json cannot be combined with --format " + value}
 		}
-		return nil, &appError{Code: errTargetNotFound, Message: err.Error(), Cause: err}
+		format = formatJSON
 	}
-	ins, err := cli.Inspect(ctx, sum.ID)
-	if err != nil {
-		if errors.Is(err, docker.ErrNotFound) {
-			return nil, &appError{Code: errTargetNotFound, Message: err.Error(), Cause: err}
-		}
-		return nil, &appError{Code: errDockerAPI, Message: err.Error(), Cause: err}
-	}
-	return ins, nil
-}
-
-func buildLsData(ctx context.Context, cli *docker.Client) (any, error) {
-	list, err := cli.List(ctx, true)
-	if err != nil {
-		return nil, &appError{Code: errDockerAPI, Message: err.Error(), Cause: err}
-	}
-	containers := make([]map[string]any, 0, len(list))
-	for _, c := range list {
-		name := ""
-		if len(c.Names) > 0 {
-			name = strings.TrimPrefix(c.Names[0], "/")
-		}
-		id := c.ID
-		if len(id) > 12 {
-			id = id[:12]
-		}
-		containers = append(containers, map[string]any{
-			"id":      id,
-			"name":    name,
-			"image":   c.Image,
-			"state":   c.State,
-			"status":  c.Status,
-			"full_id": c.ID,
-		})
-	}
-	return map[string]any{"containers": containers}, nil
-}
-
-func buildConfigData(ins *docker.Inspection) map[string]any {
-	env := make([]string, 0, len(ins.Config.Env))
-	for _, e := range ins.Config.Env {
-		env = append(env, maskSecret(e))
-	}
-	mounts := make([]map[string]any, 0, len(ins.Mounts))
-	for _, m := range ins.Mounts {
-		mounts = append(mounts, map[string]any{
-			"type":        m.Type,
-			"source":      m.Source,
-			"destination": m.Destination,
-			"mode":        m.Mode,
-			"rw":          m.RW,
-		})
-	}
-	return map[string]any{
-		"id":               ins.ID,
-		"name":             strings.TrimPrefix(ins.Name, "/"),
-		"image":            ins.Config.Image,
-		"image_digest":     ins.Image,
-		"created":          ins.Created,
-		"state":            ins.State.Status,
-		"entrypoint":       ins.Config.Entrypoint,
-		"cmd":              ins.Config.Cmd,
-		"working_dir":      ins.Config.WorkingDir,
-		"user":             ins.Config.User,
-		"restart_policy":   ins.HostConfig.RestartPolicy.Name,
-		"memory_limit":     ins.HostConfig.Memory,
-		"nano_cpus":        ins.HostConfig.NanoCpus,
-		"env":              env,
-		"mounts":           mounts,
-		"cap_add":          ins.HostConfig.CapAdd,
-		"cap_drop":         ins.HostConfig.CapDrop,
-		"readonly_rootfs":  ins.HostConfig.ReadonlyRootfs,
-		"security_options": ins.HostConfig.SecurityOpt,
-	}
-}
-
-func buildNetData(ctx context.Context, cli *docker.Client, ins *docker.Inspection) map[string]any {
-	networks := map[string]map[string]any{}
-	for name, n := range ins.NetworkSettings.Networks {
-		networks[name] = map[string]any{
-			"ip_address":    n.IPAddress,
-			"gateway":       n.Gateway,
-			"mac_address":   n.MacAddress,
-			"network_id":    n.NetworkID,
-			"ip_prefix_len": n.IPPrefixLen,
-		}
-	}
-	portBindings := map[string][]map[string]string{}
-	for port, binds := range ins.HostConfig.PortBindings {
-		rows := make([]map[string]string, 0, len(binds))
-		for _, b := range binds {
-			rows = append(rows, map[string]string{"host_ip": orAll(b.HostIP), "host_port": b.HostPort})
-		}
-		portBindings[port] = rows
-	}
-
-	data := map[string]any{
-		"network_mode":    ins.HostConfig.NetworkMode,
-		"networks":        networks,
-		"port_bindings":   portBindings,
-		"traffic_present": false,
-	}
-	if st, err := cli.Stats(ctx, ins.ID); err == nil {
-		m := inspect.Compute(st)
-		data["traffic_present"] = true
-		data["traffic"] = map[string]any{
-			"rx_bytes":   m.NetRxBytes,
-			"tx_bytes":   m.NetTxBytes,
-			"rx_errors":  m.NetRxErrors,
-			"tx_errors":  m.NetTxErrors,
-			"rx_dropped": m.NetRxDropped,
-			"tx_dropped": m.NetTxDropped,
-		}
-	}
-	return data
-}
-
-func buildStatsData(ctx context.Context, cli *docker.Client, ins *docker.Inspection) (any, error) {
-	if !ins.State.Running {
-		return map[string]any{
-			"running": false,
-			"reason":  "container is not running; no live stats available",
-		}, nil
-	}
-	st, err := cli.Stats(ctx, ins.ID)
-	if err != nil {
-		return nil, &appError{Code: errDockerAPI, Message: err.Error(), Cause: err}
-	}
-	m := inspect.Compute(st)
-	return map[string]any{
-		"running":         true,
-		"cpu_percent":     m.CPUPercent,
-		"online_cpus":     m.OnlineCPUs,
-		"mem_usage":       m.MemUsage,
-		"mem_limit":       m.MemLimit,
-		"mem_percent":     m.MemPercent,
-		"blk_read_bytes":  m.BlkReadBytes,
-		"blk_write_bytes": m.BlkWriteBytes,
-		"net_rx_bytes":    m.NetRxBytes,
-		"net_tx_bytes":    m.NetTxBytes,
-		"net_rx_errors":   m.NetRxErrors,
-		"net_tx_errors":   m.NetTxErrors,
-		"net_rx_dropped":  m.NetRxDropped,
-		"net_tx_dropped":  m.NetTxDropped,
-	}, nil
-}
-
-func buildRecommendData(ctx context.Context, cli *docker.Client, ins *docker.Inspection) map[string]any {
-	var m inspect.Metrics
-	statsPresent := false
-	if ins.State.Running {
-		if st, err := cli.Stats(ctx, ins.ID); err == nil {
-			m = inspect.Compute(st)
-			statsPresent = true
-		}
-	}
-	recs := inspect.Recommend(ins, m)
-	rows := make([]map[string]string, 0, len(recs))
-	for _, r := range recs {
-		rows = append(rows, map[string]string{
-			"severity": r.Severity,
-			"title":    r.Title,
-			"detail":   r.Detail,
-		})
-	}
-	return map[string]any{
-		"stats_present":   statsPresent,
-		"recommendations": rows,
-	}
-}
-
-func buildScanData(ctx context.Context, ins *docker.Inspection, withCVE bool) map[string]any {
-	configFindings := scan.Config(ins)
-	configRows := make([]map[string]string, 0, len(configFindings))
-	for _, f := range configFindings {
-		configRows = append(configRows, map[string]string{
-			"severity": f.Severity,
-			"check":    f.Check,
-			"detail":   f.Detail,
-		})
-	}
-	data := map[string]any{
-		"config_findings": configRows,
-		"config_summary":  scan.Summarise(configFindings),
-		"cve_enabled":     withCVE,
-	}
-	if !withCVE {
-		return data
-	}
-	if !scan.TrivyAvailable() {
-		data["cve_status"] = "trivy_not_found"
-		return data
-	}
-	cves, err := scan.CVEs(ctx, ins.Config.Image)
-	if err != nil {
-		data["cve_status"] = "scan_failed"
-		data["cve_error"] = err.Error()
-		return data
-	}
-	cveRows := make([]map[string]string, 0, len(cves))
-	for _, f := range cves {
-		cveRows = append(cveRows, map[string]string{
-			"severity": f.Severity,
-			"check":    f.Check,
-			"detail":   f.Detail,
-		})
-	}
-	data["cve_status"] = "ok"
-	data["cve_findings"] = cveRows
-	data["cve_summary"] = scan.Summarise(cves)
-	return data
-}
-
-func buildAllData(ctx context.Context, cli *docker.Client, ins *docker.Inspection, withCVE bool) map[string]any {
-	statsData, statsErr := buildStatsData(ctx, cli, ins)
-	all := map[string]any{
-		"config":      buildConfigData(ins),
-		"net":         buildNetData(ctx, cli, ins),
-		"recommend":   buildRecommendData(ctx, cli, ins),
-		"scan":        buildScanData(ctx, ins, withCVE),
-		"stats_error": "",
-	}
-	if statsErr != nil {
-		all["stats_error"] = statsErr.Error()
-	} else {
-		all["stats"] = statsData
-	}
-	return all
-}
-
-func cmdLs(ctx context.Context, cli *docker.Client) error {
-	list, err := cli.List(ctx, true)
-	if err != nil {
-		return &appError{Code: errDockerAPI, Message: err.Error(), Cause: err}
-	}
-	if len(list) == 0 {
-		fmt.Println("No containers found.")
-		return nil
-	}
-	w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(w, render.Bold("CONTAINER ID\tNAME\tIMAGE\tSTATE\tSTATUS"))
-	for _, c := range list {
-		name := ""
-		if len(c.Names) > 0 {
-			name = strings.TrimPrefix(c.Names[0], "/")
-		}
-		state := c.State
-		if state == "running" {
-			state = render.Green(state)
-		} else {
-			state = render.Dim(state)
-		}
-		id := c.ID
-		if len(id) > 12 {
-			id = id[:12]
-		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", id, name, c.Image, state, c.Status)
-	}
-	return w.Flush()
-}
-
-func cmdConfig(ctx context.Context, cli *docker.Client, ins *docker.Inspection) error {
-	render.Section("Configuration: " + strings.TrimPrefix(ins.Name, "/"))
-	render.KV("Image", ins.Config.Image)
-	render.KV("Image digest", short(ins.Image, 24))
-	render.KV("Created", ins.Created)
-	render.KV("State", stateStr(ins))
-	render.KV("Entrypoint", joinOr(ins.Config.Entrypoint, "(image default)"))
-	render.KV("Cmd", joinOr(ins.Config.Cmd, "(image default)"))
-	render.KV("Working dir", orDash(ins.Config.WorkingDir))
-	render.KV("User", orDash(ins.Config.User))
-	render.KV("Restart policy", orDash(ins.HostConfig.RestartPolicy.Name))
-	if ins.HostConfig.Memory > 0 {
-		render.KV("Memory limit", render.Bytes(uint64(ins.HostConfig.Memory)))
-	} else {
-		render.KV("Memory limit", render.Dim("unlimited"))
-	}
-	if ins.HostConfig.NanoCpus > 0 {
-		render.KV("CPU limit", fmt.Sprintf("%.2f cpus", float64(ins.HostConfig.NanoCpus)/1e9))
-	} else {
-		render.KV("CPU limit", render.Dim("unlimited"))
-	}
-	render.EndSection()
-
-	if len(ins.Config.Env) > 0 {
-		render.Section("Environment")
-		for _, e := range ins.Config.Env {
-			render.Line(maskSecret(e))
-		}
-		render.EndSection()
-	}
-
-	if len(ins.Mounts) > 0 {
-		render.Section("Mounts")
-		for _, m := range ins.Mounts {
-			rw := "ro"
-			if m.RW {
-				rw = "rw"
-			}
-			render.Line(fmt.Sprintf("%s -> %s (%s, %s)", orDash(m.Source), m.Destination, m.Type, rw))
-		}
-		render.EndSection()
-	}
-
-	if len(ins.HostConfig.CapAdd) > 0 || len(ins.HostConfig.CapDrop) > 0 {
-		render.Section("Capabilities")
-		if len(ins.HostConfig.CapAdd) > 0 {
-			render.KV("Added", strings.Join(ins.HostConfig.CapAdd, ", "))
-		}
-		if len(ins.HostConfig.CapDrop) > 0 {
-			render.KV("Dropped", strings.Join(ins.HostConfig.CapDrop, ", "))
-		}
-		render.EndSection()
-	}
-	return nil
-}
-
-func cmdNet(ctx context.Context, cli *docker.Client, ins *docker.Inspection) error {
-	render.Section("Networks")
-	render.KV("Network mode", orDash(ins.HostConfig.NetworkMode))
-	if len(ins.NetworkSettings.Networks) == 0 {
-		render.Line(render.Dim("no attached networks"))
-	}
-	networkNames := make([]string, 0, len(ins.NetworkSettings.Networks))
-	for networkName := range ins.NetworkSettings.Networks {
-		networkNames = append(networkNames, networkName)
-	}
-	sort.Strings(networkNames)
-	for _, networkName := range networkNames {
-		n := ins.NetworkSettings.Networks[networkName]
-		render.KV(networkName, fmt.Sprintf("ip=%s/%d gw=%s mac=%s", orDash(n.IPAddress), n.IPPrefixLen, orDash(n.Gateway), orDash(n.MacAddress)))
-	}
-	if len(ins.HostConfig.PortBindings) > 0 {
-		render.Line(render.Dim("port bindings:"))
-		ports := make([]string, 0, len(ins.HostConfig.PortBindings))
-		for port := range ins.HostConfig.PortBindings {
-			ports = append(ports, port)
-		}
-		sort.Strings(ports)
-		for _, port := range ports {
-			binds := ins.HostConfig.PortBindings[port]
-			sort.SliceStable(binds, func(i, j int) bool {
-				if binds[i].HostIP == binds[j].HostIP {
-					return binds[i].HostPort < binds[j].HostPort
-				}
-				return binds[i].HostIP < binds[j].HostIP
-			})
-			for _, b := range binds {
-				render.Line(fmt.Sprintf("  %s -> %s:%s", port, orAll(b.HostIP), b.HostPort))
-			}
-		}
-	}
-	render.EndSection()
-
-	st, err := cli.Stats(ctx, ins.ID)
-	if err == nil {
-		m := inspect.Compute(st)
-		render.Section("Live network traffic")
-		render.KV("Received", fmt.Sprintf("%s  (%d errors, %d dropped)", render.Bytes(m.NetRxBytes), m.NetRxErrors, m.NetRxDropped))
-		render.KV("Transmitted", fmt.Sprintf("%s  (%d errors, %d dropped)", render.Bytes(m.NetTxBytes), m.NetTxErrors, m.NetTxDropped))
-		render.EndSection()
-	}
-	return nil
-}
-
-func cmdStats(ctx context.Context, cli *docker.Client, ins *docker.Inspection) error {
-	if !ins.State.Running {
-		render.Section("Live usage")
-		render.Line(render.Dim("container is not running; no live stats available"))
-		render.EndSection()
-		return nil
-	}
-	st, err := cli.Stats(ctx, ins.ID)
-	if err != nil {
-		return &appError{Code: errDockerAPI, Message: err.Error(), Cause: err}
-	}
-	m := inspect.Compute(st)
-
-	render.Section("Live usage: " + strings.TrimPrefix(ins.Name, "/"))
-	render.KV("CPU", render.Bar(m.CPUPercent/100.0, 24)+fmt.Sprintf("  (%d cpus)", m.OnlineCPUs))
-	if m.MemLimit > 0 {
-		render.KV("Memory", render.Bar(m.MemPercent/100.0, 24)+fmt.Sprintf("  %s / %s", render.Bytes(m.MemUsage), render.Bytes(m.MemLimit)))
-	} else {
-		render.KV("Memory", fmt.Sprintf("%s (no limit)", render.Bytes(m.MemUsage)))
-	}
-	render.KV("Block I/O read", render.Bytes(m.BlkReadBytes))
-	render.KV("Block I/O write", render.Bytes(m.BlkWriteBytes))
-	render.KV("Net RX / TX", fmt.Sprintf("%s / %s", render.Bytes(m.NetRxBytes), render.Bytes(m.NetTxBytes)))
-	render.EndSection()
-	return nil
-}
-
-func cmdStatsWatch(ctx context.Context, cli *docker.Client, ins *docker.Inspection, interval time.Duration) error {
-	if interval <= 0 {
-		return &appError{Code: errInvalidFlags, Message: "--watch-interval must be greater than 0"}
-	}
-	if err := cmdStats(ctx, cli, ins); err != nil {
-		return err
-	}
-	if !ins.State.Running {
-		return nil
-	}
-
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case ts := <-ticker.C:
-			fmt.Println(render.Dim("updated " + ts.Format(time.RFC3339) + " (press Ctrl+C to stop)"))
-			if err := cmdStats(ctx, cli, ins); err != nil {
-				return err
-			}
-		}
-	}
-}
-
-func cmdRecommend(ctx context.Context, cli *docker.Client, ins *docker.Inspection) error {
-	var m inspect.Metrics
-	if ins.State.Running {
-		if st, err := cli.Stats(ctx, ins.ID); err == nil {
-			m = inspect.Compute(st)
-		}
-	}
-	recs := inspect.Recommend(ins, m)
-	render.Section("Recommendations")
-	order := map[string]int{"HIGH": 0, "MEDIUM": 1, "LOW": 2, "INFO": 3}
-	sort.SliceStable(recs, func(i, j int) bool { return order[recs[i].Severity] < order[recs[j].Severity] })
-	for _, r := range recs {
-		render.Line(fmt.Sprintf("[%s] %s", render.Severity(r.Severity), render.Bold(r.Title)))
-		render.Line("    " + render.Dim(r.Detail))
-	}
-	render.EndSection()
-	return nil
-}
-
-func cmdScan(ctx context.Context, cli *docker.Client, ins *docker.Inspection, withCVE bool) error {
-	findings := scan.Config(ins)
-	render.Section("Security: configuration checks")
-	order := map[string]int{"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3, "PASS": 4}
-	sort.SliceStable(findings, func(i, j int) bool {
-		return order[strings.ToUpper(findings[i].Severity)] < order[strings.ToUpper(findings[j].Severity)]
-	})
-	for _, f := range findings {
-		render.Line(fmt.Sprintf("[%-8s] %s", render.Severity(f.Severity), render.Bold(f.Check)))
-		if strings.ToUpper(f.Severity) != "PASS" {
-			render.Line("    " + render.Dim(f.Detail))
-		}
-	}
-	c := scan.Summarise(findings)
-	render.Line("")
-	render.Line(fmt.Sprintf("Verdict tally: %d devoured, %d high, %d medium, %d low",
-		c["CRITICAL"], c["HIGH"], c["MEDIUM"], c["LOW"]))
-	render.EndSection()
-
-	if withCVE {
-		render.Section("Security: image CVEs (trivy)")
-		if !scan.TrivyAvailable() {
-			render.Line(render.Yellow("trivy not found on PATH - skipping CVE scan."))
-			render.Line(render.Dim("Install trivy to enable, or omit --cve."))
-			render.EndSection()
-			return nil
-		}
-		render.Line(render.Dim("scanning " + ins.Config.Image + " (first run downloads the vuln DB)..."))
-		cves, err := scan.CVEs(ctx, ins.Config.Image)
-		if err != nil {
-			render.Line(render.Red("CVE scan failed: ") + err.Error())
-			render.EndSection()
-			return nil
-		}
-		if len(cves) == 0 {
-			render.Line(render.Green("No known vulnerabilities found."))
-		}
-		cc := scan.Summarise(cves)
-		render.Line(fmt.Sprintf("Vulnerability tally: %d devoured, %d high, %d medium, %d low",
-			cc["CRITICAL"], cc["HIGH"], cc["MEDIUM"], cc["LOW"]))
-		shown := 0
-		for _, f := range cves {
-			s := strings.ToUpper(f.Severity)
-			if s == "CRITICAL" || s == "HIGH" {
-				render.Line(fmt.Sprintf("[%-8s] %s - %s", render.Severity(f.Severity), f.Check, render.Dim(f.Detail)))
-				shown++
-			}
-			if shown >= 25 {
-				render.Line(render.Dim("... (truncated; run trivy directly for the full list)"))
-				break
-			}
-		}
-		render.EndSection()
-	}
-	return nil
-}
-
-func stateStr(ins *docker.Inspection) string {
-	s := ins.State.Status
-	switch {
-	case ins.State.Running:
-		return render.Green(s)
-	case ins.State.OOMKilled:
-		return render.Red(s + " (OOM-killed)")
+	switch format {
+	case formatText, formatJSON, formatJSONCompact, formatSARIF:
+		return format, nil
 	default:
-		return render.Dim(s)
+		return "", &appError{Code: errInvalidFlags, Message: "invalid --format value; expected text, json, json-compact, or sarif"}
 	}
 }
 
-func joinOr(parts []string, fallback string) string {
-	if len(parts) == 0 {
-		return render.Dim(fallback)
+func parseSeverityFlag(name, value string) (scan.Severity, error) {
+	value = strings.TrimSpace(strings.ToUpper(value))
+	if value == "" {
+		return "", nil
 	}
-	return strings.Join(parts, " ")
+	severity := scan.NormalizeSeverity(value)
+	if severity.Rank() == 0 || severity == scan.SeverityInfo && value != string(scan.SeverityInfo) {
+		return "", &appError{Code: errInvalidFlags, Message: fmt.Sprintf("%s must be CRITICAL, HIGH, MEDIUM, LOW, or INFO", name)}
+	}
+	return severity, nil
 }
 
-func orDash(s string) string {
-	if s == "" {
-		return render.Dim("-")
+func validateSARIFCommand(format outputFormat, command string) error {
+	if format != formatSARIF {
+		return nil
 	}
-	return s
+	switch command {
+	case "scan", "host", "all":
+		return nil
+	default:
+		return &appError{Code: errInvalidFlags, Message: "--format sarif is only supported for scan, host, and all"}
+	}
 }
 
-func orAll(ip string) string {
-	if ip == "" {
-		return "0.0.0.0"
+func policyError(err error, policy *policyReport) error {
+	if err != nil {
+		return err
 	}
-	return ip
+	if policy != nil && policy.Failed {
+		return &appError{Code: errPolicyFailed, Message: "security policy failed"}
+	}
+	return nil
 }
 
-func short(s string, n int) string {
-	if len(s) <= n {
-		return s
+func cveRows(report scanReport) []findingRow {
+	if report.CVEFindings == nil {
+		return nil
 	}
-	return s[:n] + "..."
+	return *report.CVEFindings
 }
 
-func maskSecret(env string) string {
-	i := strings.Index(env, "=")
-	if i < 0 {
-		return env
-	}
-	key, val := env[:i], env[i+1:]
-	if shouldMaskEnv(key, val) {
-		return key + "=" + render.Dim("******(masked)")
-	}
-	return env
-}
-
-func shouldMaskEnv(key, val string) bool {
-	if val == "" {
-		return false
-	}
-	up := strings.ToUpper(strings.TrimSpace(key))
-	if up == "" {
-		return false
-	}
-
-	allow := csvSet(envOr("AMMIT_ENV_UNMASK", "CDEBUG_ENV_UNMASK"))
-	if allow[up] {
-		return false
-	}
-
-	if strings.EqualFold(strings.TrimSpace(envOr("AMMIT_MASK_ENV", "CDEBUG_MASK_ENV")), "strict") {
-		return true
-	}
-
-	deny := csvSet(envOr("AMMIT_ENV_MASK", "CDEBUG_ENV_MASK"))
-	if deny[up] {
-		return true
-	}
-
-	for _, hint := range []string{"SECRET", "PASSWORD", "TOKEN", "KEY", "CREDENTIAL", "PASSWD", "PWD", "PRIVATE", "AUTH", "SESSION", "COOKIE"} {
-		if strings.Contains(up, hint) {
-			return true
+func sarifTargets(target string, data any) []output.SARIFTarget {
+	switch report := data.(type) {
+	case scanReport:
+		return []output.SARIFTarget{{
+			Name:     report.Name,
+			Findings: rowsToFindings(append(append([]findingRow{}, report.ConfigFindings...), cveRows(report)...)),
+		}}
+	case scanAllReport:
+		targets := make([]output.SARIFTarget, 0, len(report.Results))
+		for _, result := range report.Results {
+			targets = append(targets, output.SARIFTarget{
+				Name:     result.Name,
+				Findings: rowsToFindings(append(append([]findingRow{}, result.ConfigFindings...), cveRows(result)...)),
+			})
 		}
+		return targets
+	case hostReport:
+		return []output.SARIFTarget{{Name: "docker-host", Findings: rowsToFindings(report.Findings)}}
+	case allReport:
+		return sarifTargets(target, report.Scan)
+	default:
+		return []output.SARIFTarget{{Name: target}}
 	}
-	return false
 }
 
-func csvSet(raw string) map[string]bool {
-	set := map[string]bool{}
-	for _, item := range strings.Split(raw, ",") {
-		item = strings.ToUpper(strings.TrimSpace(item))
-		if item != "" {
-			set[item] = true
+func rowsToFindings(rows []findingRow) []scan.Finding {
+	findings := make([]scan.Finding, 0, len(rows))
+	for _, row := range rows {
+		severity := scan.NormalizeSeverity(row.Severity)
+		if row.Severity == "PASS" {
+			if rule, ok := scan.Lookup(row.ID); ok {
+				severity = rule.Severity
+			}
 		}
+		findings = append(findings, scan.Finding{
+			ID: row.ID, Name: row.Name, Severity: severity,
+			Status: row.Status, Title: row.Check, Detail: row.Detail, Evidence: row.Evidence,
+			Remediation: row.Remediation, References: row.References, Suppression: row.Suppression,
+		})
 	}
-	return set
-}
-
-func envOr(primary, legacy string) string {
-	if v := strings.TrimSpace(os.Getenv(primary)); v != "" {
-		return v
-	}
-	return os.Getenv(legacy)
+	return findings
 }

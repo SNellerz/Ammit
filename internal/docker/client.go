@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -15,7 +16,9 @@ import (
 	"net/url"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -24,6 +27,33 @@ type Client struct {
 	http    *http.Client
 	host    string // the scheme://host portion used to build URLs
 	version string // pinned API version, e.g. "v1.43"
+	mu      sync.Mutex
+}
+
+// APIVersion returns the API version currently used by this client.
+func (c *Client) APIVersion() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.version
+}
+
+// Option customizes a Docker client without changing the New call for callers
+// that only need the default settings.
+type Option func(*clientOptions) error
+
+type clientOptions struct {
+	timeout time.Duration
+}
+
+// WithTimeout sets the per-request Docker API timeout.
+func WithTimeout(timeout time.Duration) Option {
+	return func(options *clientOptions) error {
+		if timeout <= 0 {
+			return fmt.Errorf("Docker client timeout must be greater than 0")
+		}
+		options.timeout = timeout
+		return nil
+	}
 }
 
 // New builds a client. If host is empty it honours DOCKER_HOST, then falls back
@@ -32,7 +62,16 @@ type Client struct {
 //	unix:///var/run/docker.sock
 //	/var/run/docker.sock           (bare path treated as unix socket)
 //	tcp://1.2.3.4:2375
-func New(host string) (*Client, error) {
+func New(host string, opts ...Option) (*Client, error) {
+	options := clientOptions{timeout: 30 * time.Second}
+	for _, opt := range opts {
+		if opt == nil {
+			continue
+		}
+		if err := opt(&options); err != nil {
+			return nil, err
+		}
+	}
 	if host == "" {
 		host = os.Getenv("DOCKER_HOST")
 	}
@@ -70,15 +109,18 @@ func New(host string) (*Client, error) {
 	}
 
 	return &Client{
-		http:    &http.Client{Transport: transport, Timeout: 30 * time.Second},
+		http:    &http.Client{Transport: transport, Timeout: options.timeout},
 		host:    baseHost,
-		version: "v1.43", // widely supported; daemon negotiates down gracefully
+		version: "v1.43",
 	}, nil
 }
 
 // get performs a GET against the API and decodes the JSON body into out.
 func (c *Client) get(ctx context.Context, path string, query url.Values, out any) error {
-	u := c.host + "/" + c.version + path
+	c.mu.Lock()
+	version := c.version
+	c.mu.Unlock()
+	u := c.host + "/" + version + path
 	if len(query) > 0 {
 		u += "?" + query.Encode()
 	}
@@ -105,12 +147,85 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, out any
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
-// ErrNotFound is returned when the daemon reports a 404 for a resource.
-var ErrNotFound = fmt.Errorf("not found")
+// ErrNotFound is returned when the daemon reports a 404 for a resource, or
+// when no container matches a user-supplied reference.
+var ErrNotFound = errors.New("not found")
 
-// Ping verifies the daemon is reachable.
+// ErrAmbiguous is returned when a short reference matches several containers.
+var ErrAmbiguous = errors.New("ambiguous container reference")
+
+// refError carries a user-facing message while unwrapping to a sentinel so
+// callers can branch with errors.Is.
+type refError struct {
+	msg      string
+	sentinel error
+}
+
+func (e *refError) Error() string { return e.msg }
+func (e *refError) Unwrap() error { return e.sentinel }
+
+// Ping verifies the daemon is reachable and safely negotiates down to the
+// highest daemon API version we support.
 func (c *Client) Ping(ctx context.Context) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.host+"/_ping", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := c.http.Do(req)
+	if err == nil {
+		defer resp.Body.Close()
+		if resp.StatusCode < 400 {
+			if apiVersion := resp.Header.Get("API-Version"); apiVersion != "" {
+				if negotiated, ok := negotiateVersion(apiVersion, c.version); ok {
+					c.mu.Lock()
+					c.version = negotiated
+					c.mu.Unlock()
+				}
+			}
+			return nil
+		}
+		if resp.StatusCode != http.StatusNotFound {
+			body, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+			return fmt.Errorf("docker api /_ping returned %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		}
+	}
+	// Compatibility with restricted proxies and older test daemons that only
+	// expose versioned endpoints. If the unversioned request failed, retain the
+	// original pin rather than guessing from an error.
 	return c.get(ctx, "/_ping", nil, nil)
+}
+
+func negotiateVersion(daemon, current string) (string, bool) {
+	daemon = strings.TrimPrefix(strings.TrimSpace(daemon), "v")
+	current = strings.TrimPrefix(strings.TrimSpace(current), "v")
+	daemonMajor, daemonMinor, err := parseAPIVersion(daemon)
+	if err != nil {
+		return "", false
+	}
+	currentMajor, currentMinor, err := parseAPIVersion(current)
+	if err != nil || daemonMajor != currentMajor {
+		return "", false
+	}
+	if daemonMinor < currentMinor {
+		return "v" + strconv.Itoa(daemonMajor) + "." + strconv.Itoa(daemonMinor), true
+	}
+	return "v" + current, true
+}
+
+func parseAPIVersion(value string) (int, int, error) {
+	parts := strings.Split(value, ".")
+	if len(parts) != 2 {
+		return 0, 0, fmt.Errorf("invalid API version %q", value)
+	}
+	major, err := strconv.Atoi(parts[0])
+	if err != nil {
+		return 0, 0, err
+	}
+	minor, err := strconv.Atoi(parts[1])
+	if err != nil || major < 1 || minor < 0 {
+		return 0, 0, fmt.Errorf("invalid API version %q", value)
+	}
+	return major, minor, nil
 }
 
 // ContainerSummary is a trimmed view of /containers/json entries.
@@ -174,7 +289,7 @@ func resolveFromList(list []ContainerSummary, ref string) (ContainerSummary, err
 
 	switch len(matches) {
 	case 0:
-		return ContainerSummary{}, fmt.Errorf("no container matching %q", ref)
+		return ContainerSummary{}, &refError{msg: fmt.Sprintf("no container matching %q", ref), sentinel: ErrNotFound}
 	case 1:
 		return matches[0], nil
 	default:
@@ -183,7 +298,10 @@ func resolveFromList(list []ContainerSummary, ref string) (ContainerSummary, err
 		for _, m := range matches {
 			choices = append(choices, fmt.Sprintf("%s(%s)", shortID(m.ID), firstName(m.Names)))
 		}
-		return ContainerSummary{}, fmt.Errorf("container reference %q is ambiguous; matches: %s", ref, strings.Join(choices, ", "))
+		return ContainerSummary{}, &refError{
+			msg:      fmt.Sprintf("container reference %q is ambiguous; matches: %s", ref, strings.Join(choices, ", ")),
+			sentinel: ErrAmbiguous,
+		}
 	}
 }
 
@@ -219,6 +337,24 @@ func envTrueAny(primary, legacy string) bool {
 func (c *Client) Inspect(ctx context.Context, id string) (*Inspection, error) {
 	var out Inspection
 	if err := c.get(ctx, "/containers/"+id+"/json", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// Info returns daemon-level configuration and security posture.
+func (c *Client) Info(ctx context.Context) (*Info, error) {
+	var out Info
+	if err := c.get(ctx, "/info", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ImageInspect returns image metadata used for provenance, user and age rules.
+func (c *Client) ImageInspect(ctx context.Context, id string) (*ImageInspection, error) {
+	var out ImageInspection
+	if err := c.get(ctx, "/images/"+url.PathEscape(id)+"/json", nil, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

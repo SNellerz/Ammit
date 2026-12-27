@@ -4,8 +4,9 @@ package inspect
 
 import (
 	"fmt"
+	"strings"
 
-	"github.com/SvenNellerz/ammit/internal/docker"
+	"github.com/SNellerz/Ammit/internal/docker"
 )
 
 // Metrics holds derived numbers from a stats sample.
@@ -131,8 +132,8 @@ func Recommend(ins *docker.Inspection, m Metrics) []Recommendation {
 			"Set --restart unless-stopped (or on-failure) so the container recovers from crashes and daemon restarts.")
 	}
 
-	// Health check.
-	if ins.Config.Healthcheck == nil || len(ins.Config.Healthcheck.Test) == 0 {
+	// Health check. Docker encodes HEALTHCHECK NONE as Test: ["NONE"].
+	if !hasHealthcheck(ins) {
 		add("LOW", "No health check defined",
 			"Add a HEALTHCHECK so orchestrators and `docker ps` can tell whether the app is actually serving, not just running.")
 	} else if ins.State.Health != nil && ins.State.Health.Status == "unhealthy" {
@@ -154,6 +155,14 @@ func Recommend(ins *docker.Inspection, m Metrics) []Recommendation {
 		add("INFO", "No tuning issues detected", "Configuration and live metrics look healthy.")
 	}
 	return recs
+}
+
+func hasHealthcheck(ins *docker.Inspection) bool {
+	hc := ins.Config.Healthcheck
+	if hc == nil || len(hc.Test) == 0 {
+		return false
+	}
+	return !(len(hc.Test) == 1 && strings.EqualFold(hc.Test[0], "NONE"))
 }
 
 func bytesShort(b uint64) string {

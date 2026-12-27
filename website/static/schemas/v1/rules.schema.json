@@ -1,0 +1,88 @@
+{
+  "$id": "https://snellerz.github.io/Ammit/schemas/v1/rules.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "rules": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "area": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "remediation": {
+            "additionalProperties": false,
+            "properties": {
+              "compose": {
+                "type": "string"
+              },
+              "docker_run": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "type": "object"
+          },
+          "severity": {
+            "enum": [
+              "CRITICAL",
+              "HIGH",
+              "MEDIUM",
+              "LOW",
+              "INFO"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "area",
+          "description",
+          "id",
+          "name",
+          "rationale",
+          "references",
+          "remediation",
+          "severity",
+          "title"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "ruleset": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "rules",
+    "ruleset"
+  ],
+  "title": "ammit rules report",
+  "type": "object"
+}

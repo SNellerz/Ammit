@@ -3,7 +3,7 @@ package inspect
 import (
 	"testing"
 
-	"github.com/SvenNellerz/ammit/internal/docker"
+	"github.com/SNellerz/Ammit/internal/docker"
 )
 
 func TestComputeMemoryWorkingSet(t *testing.T) {
@@ -62,5 +62,21 @@ func TestRecommendHealthyIsInfo(t *testing.T) {
 	recs := Recommend(ins, Metrics{MemLimit: 256 << 20, MemUsage: 100 << 20, MemPercent: 40})
 	if len(recs) != 1 || recs[0].Severity != "INFO" {
 		t.Fatalf("expected single INFO rec, got %+v", recs)
+	}
+}
+
+func TestRecommendHealthcheckNoneCountsAsMissing(t *testing.T) {
+	ins := &docker.Inspection{}
+	ins.Config.Healthcheck = &struct {
+		Test []string `json:"Test"`
+	}{Test: []string{"NONE"}}
+	found := false
+	for _, r := range Recommend(ins, Metrics{}) {
+		if r.Title == "No health check defined" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("HEALTHCHECK NONE should be reported as no health check")
 	}
 }

@@ -18,6 +18,7 @@ ammit is a lightweight container diagnostics and security CLI for Docker workloa
 - [Capabilities](#capabilities)
 - [Quickstart](#quickstart)
 - [Command reference](#command-reference)
+- [MCP server](#mcp-server)
 - [Streaming mode](#streaming-mode)
 - [JSON and automation](#json-and-automation)
 - [Security model](#security-model)
@@ -68,17 +69,45 @@ Expected site URL:
 | `ammit net <target>` | Show network mode, attached networks, bindings, live traffic counters |
 | `ammit stats <target>` | Show CPU, memory, block I/O, and network usage |
 | `ammit recommend <target>` | Produce tuning and resilience recommendations |
-| `ammit scan <target>` | Run built-in security checks, optionally CVE scan |
+| `ammit scan [target]` | Run security checks for one container, or every container when omitted/`--all` |
+| `ammit host` | Scan Docker daemon and host security posture |
 | `ammit all <target>` | Run config, net, stats, recommend, and scan in one pass |
+| `ammit mcp` | Serve read-only inspection and security tools over MCP stdio |
 
 ## Quickstart
+
+### Install a release
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/SNellerz/Ammit/main/install.sh | bash
+```
+
+The installer always checks the downloaded binary against the release
+`SHA256SUMS`. To additionally verify the keyless Sigstore signature, install
+`cosign` and set `AMMIT_VERIFY_SIGNATURE=1`. Pre-built Linux, macOS, and Windows
+bare binaries cover amd64 and arm64; versioned GHCR images are published as
+`ghcr.io/snellerz/ammit` and `ghcr.io/snellerz/ammit-trivy`.
 
 ### Build a native binary
 
 ```sh
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ammit ./cmd/ammit
+CGO_ENABLED=0 go build -trimpath \
+  -ldflags="-s -w -X main.version=$(git describe --tags --always) -X main.commit=$(git rev-parse HEAD) -X main.build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  -o ammit ./cmd/ammit
 ./ammit ls
 ```
+
+`ammit version --format json` reports the release version, commit, UTC build
+date, Go version, ruleset version, and JSON schema version.
+
+### Develop
+
+```sh
+go test -race ./...
+go vet ./... && go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+```
+
+CI runs gofmt, build, vet, staticcheck, tests, govulncheck, a multi-arch image build and the docs build on every push and pull request ([ci.yml](.github/workflows/ci.yml)).
 
 ### Build a container image
 
@@ -90,6 +119,7 @@ docker build -t ammit:latest .
 
 ```sh
 docker run --rm \
+  --group-add "$(stat -c %g /var/run/docker.sock)" \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   ammit:latest all my-target-container
 ```
@@ -98,58 +128,145 @@ docker run --rm \
 
 ```sh
 docker run --rm \
+  --group-add "$(stat -c %g /var/run/docker.sock)" \
   --network=container:my-target \
   --pid=container:my-target \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   ammit:latest net my-target
 ```
 
+The image runs as UID 65532. The supplemental group grants access to the
+Docker socket without running ammit as root.
+
 ## Command reference
 
 ```text
 USAGE:
-    ammit [global flags] <command> [target]
+    ammit [flags] <command> [target] [flags]
 
-GLOBAL FLAGS:
+FLAGS (may appear before or after the command):
     -H, --host string              Docker host (default: $DOCKER_HOST or unix socket)
         --no-color                 Disable coloured output
-        --json                     Emit machine-readable JSON output
+        --format string            text, json, json-compact, or sarif (default: text)
+        --json                     Alias for --format json
+        --policy path              Policy file (default: ./.ammit.json, then XDG config)
+        --all                      Scan every container (scan only)
+        --min-severity severity    Hide findings below CRITICAL, HIGH, MEDIUM, LOW, or INFO
+        --no-pass                  Omit passing checks
+        --fail-on severity         Exit 20 when a finding meets this severity threshold
         --cve                      In scan/all, also run CVE scan via trivy
+        --trivy-scanners list      Trivy scanners: vuln,secret,misconfig (default: vuln)
+        --trivy-timeout duration   Trivy scan timeout (default: 5m)
+        --trivy-offline            Skip Trivy database updates and scan offline
+        --trivy-severity list      Limit Trivy findings to severities
+        --timeout duration         Docker API request timeout (default: 30s)
+        --image-max-age duration   Maximum image age in scan/all (default: 180d)
         --watch                    Stream live stats (stats command only)
         --watch-interval duration  Refresh interval for --watch (default: 2s)
     -h, --help                     Show help
     -v, --version                  Show version
 ```
 
+### Security policy
+
+`scan`, `scan --all`, `all`, and `host` load `--policy <path>`, then
+`./.ammit.json`, then `$XDG_CONFIG_HOME/ammit/policy.json` (falling back to
+`$HOME/.config/ammit/policy.json`). A command-line `--fail-on` overrides the
+file's `fail_on`.
+
+```json
+{
+  "version": 1,
+  "fail_on": "HIGH",
+  "ignore": [
+    {
+      "id": "AMMIT-MOUNT-001",
+      "reason": "CI runner needs the Docker socket",
+      "expires": "2027-01-01",
+      "targets": ["ci-*"]
+    }
+  ],
+  "severity_overrides": {
+    "AMMIT-NET-001": "INFO"
+  }
+}
+```
+
+Suppressed findings remain in JSON with `status: "suppressed"` and their
+reason, expiry, and source. They do not fail policy or appear as active SARIF
+results. An expired suppression reactivates its finding and emits
+`AMMIT-POLICY-001`.
+
+### Environment variables
+
+| Variable | Effect |
+|---|---|
+| `DOCKER_HOST` | Daemon address: `unix:///path/to/docker.sock`, `tcp://host:port`, or `https://host:port` |
+| `NO_COLOR` | Disable coloured output |
+| `AMMIT_INSECURE_DOCKER_HOST=1` | Allow plain-HTTP `tcp://` / `http://` hosts (blocked by default) |
+| `AMMIT_MASK_ENV=strict` | Mask every environment value in `config` output unless allow-listed |
+| `AMMIT_ENV_MASK=A,B` | Always mask these environment keys |
+| `AMMIT_ENV_UNMASK=C,D` | Never mask these environment keys |
+
+By default, values whose key contains `SECRET`, `PASSWORD`, `TOKEN`, `KEY`, `CREDENTIAL`, `PASSWD`, `PWD`, `PRIVATE`, `AUTH`, `SESSION` or `COOKIE` are masked. Legacy `CDEBUG_*` spellings of the `AMMIT_*` variables are still honoured.
+
+## MCP server
+
+Run `ammit mcp` as a local stdio server. The transport is newline-delimited
+JSON-RPC 2.0: stdout contains protocol messages only, while process diagnostics
+use stderr.
+
+```json
+{"command":"ammit","args":["mcp"],"env":{"DOCKER_HOST":"unix:///var/run/docker.sock"}}
+```
+
+The server exposes read-only `list`, `get-config`, `scan-container`,
+`scan-all`, `scan-host`, `explain-rule`, `stats`, and `recommend` tools.
+It also exposes Phase 6 JSON Schemas and generated rule documentation as MCP
+resources. Tool inputs use closed, hand-written JSON Schemas; tool results
+include JSON text plus a typed `structuredContent` payload.
+
+The MCP server never starts, stops, creates, removes, or changes containers. Its
+Docker client performs GET requests only. Sensitive environment values use the
+same masking policy as the `config` command, including strict and allow/deny
+list environment controls.
+
 ## Streaming mode
 
 Use watch mode for continuous live metrics when debugging pressure, leaks, or throttling behavior.
 
 ```sh
-ammit --watch stats my-target
-ammit --watch --watch-interval 1s stats my-target
+ammit stats my-target --watch
+ammit stats my-target --watch --watch-interval 1s
 ```
 
 Notes:
 
 - `--watch` is valid only with `stats`.
-- `--watch` cannot be combined with `--json`.
+- `--watch` requires text output.
 - `--watch-interval` must be greater than `0`.
+- Press Ctrl+C to stop; ammit exits cleanly with status `0`.
 
 ## JSON and automation
 
-For machine consumers, add `--json`.
+For machine consumers, choose `--format json`, `--format json-compact`, or
+`--format sarif`. `--json` remains an alias for `--format json`.
 
 ```sh
 ammit --json ls
 ammit --json config my-api
-ammit --json scan --cve my-api
+ammit --json scan my-api --cve
+ammit scan --all --format sarif --fail-on HIGH --no-pass
 ```
+
+Each command collects its data exactly once: the `output` field is the rendered text and `data` is the typed payload from the same sample, so the two never disagree.
 
 Envelope shape:
 
 ```json
 {
+  "schema_version": "1",
+  "generated_at": "2026-12-27T17:00:00Z",
   "tool": "ammit",
   "version": "0.1.0",
   "ok": true,
@@ -185,24 +302,66 @@ Stable error codes:
 - `AMMIT_E_DOCKER_CONNECT`
 - `AMMIT_E_DOCKER_API`
 
-Exit codes are deterministic for CI, scripts, and chatops wrappers.
+Exit codes are deterministic for CI, scripts, and chatops wrappers:
+
+| Exit | Meaning |
+|---|---|
+| `0` | Success (also after Ctrl+C in `--watch`) |
+| `1` | Internal error |
+| `2` | Invalid flags |
+| `3` | Unknown command |
+| `4` | Target required |
+| `5` | Target not found |
+| `6` | Target ambiguous |
+| `10` | Bad Docker host |
+| `11` | Cannot connect to Docker |
+| `12` | Docker API error |
+| `20` | Policy failed (`AMMIT_E_POLICY_FAILED`) |
+| `130` | Interrupted |
 
 ## Security model
 
 Built-in checks run without external tools:
 
-- Privileged mode and host-namespace exposure.
-- Root-user execution posture.
-- Dangerous capability additions.
-- Sensitive host mounts (including Docker socket).
+- Privileged mode, host or joined PID/network/IPC/UTS/user/cgroup namespaces, and host networking.
+- Root-user execution posture (`USER` unset, `root`, `0`, or any `root:<group>` / `0:<gid>` form).
+- `--cap-add ALL`, dangerous Linux capabilities, and explicit `NET_RAW`.
+- Sensitive host bind mounts, including Docker, containerd, CRI-O, Podman and k3s sockets, Kubernetes/etcd data, host binaries and libraries. `/var/run` and `/run` are normalized, and routine benign mounts are ignored.
+- Device pass-through tiered by severity, shared/rshared mount propagation, PID/memory/OOM limits, and runtime path protection.
+- Disabled logging, explicit sysctls, AppArmor availability, mutable or old image references, and secret-looking environment keys.
+- Daemon posture: rootless mode, userns-remap, live restore, seccomp, cgroup v2, experimental features, insecure registries, and active Swarm.
+- Disabled kernel hardening: `seccomp=unconfined`, `apparmor=unconfined`, `label=disable`, `systempaths=unconfined`.
 - Read-only root filesystem and no-new-privileges posture.
 - Public bind exposure on all interfaces.
+
+Use `ammit host` for daemon-only checks. `--image-max-age` accepts Go durations or day
+suffixes such as `90d`.
 
 Optional CVE mode:
 
 - Add `--cve` to `scan` or `all`.
 - Uses Trivy if available on PATH.
+- `--trivy-scanners` selects `vuln`, `secret`, and/or `misconfig`; the default is `vuln`.
+- `--trivy-severity` accepts a comma-separated Trivy severity filter.
+- `--trivy-timeout` bounds the Trivy subprocess independently of the Docker API timeout.
+- `--trivy-offline` adds `--skip-db-update --offline-scan` for an already-populated cache.
 - Falls back gracefully when Trivy is absent.
+
+The default `ammit` image is the dependency-free scratch image. Build the
+`ammit-trivy` target for `--cve` support inside a container:
+
+```sh
+docker build --target ammit-trivy -t ammit:trivy .
+```
+
+Use `ghcr.io/snellerz/ammit:<release>` to choose an ammit release, or
+`ghcr.io/snellerz/ammit-trivy:<release>` for the image that bundles
+Trivy. Releases publish cosign signatures, SPDX SBOMs, and GitHub SLSA build
+provenance. The bundled Trivy and Go builder releases are pinned by image
+digest in the Dockerfile.
+
+Both images run as UID 65532, so Docker socket access still uses
+`--group-add "$(stat -c %g /var/run/docker.sock)"`.
 
 Verdict labels in terminal output follow brand language:
 

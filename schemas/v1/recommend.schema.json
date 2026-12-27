@@ -1,0 +1,39 @@
+{
+  "$id": "https://snellerz.github.io/Ammit/schemas/v1/recommend.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "recommendations": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail",
+          "severity",
+          "title"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "stats_present": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "recommendations",
+    "stats_present"
+  ],
+  "title": "ammit recommend report",
+  "type": "object"
+}

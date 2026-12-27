@@ -1,0 +1,383 @@
+{
+  "findings": [
+    {
+      "id": "AMMIT-CAP-001",
+      "name": "all_capabilities_added",
+      "severity": "CRITICAL",
+      "status": "fail",
+      "title": "Adds all capabilities",
+      "detail": "--cap-add ALL grants every Linux capability.",
+      "evidence": {
+        "capability": "ALL"
+      },
+      "remediation": {
+        "text": "Remove --cap-add ALL and add only capabilities explicitly required.",
+        "docker_run": "remove --cap-add ALL"
+      },
+      "references": [
+        "https://docs.docker.com/engine/security/#linux-kernel-capabilities"
+      ]
+    },
+    {
+      "id": "AMMIT-CAP-003",
+      "name": "drop_all_capabilities",
+      "severity": "LOW",
+      "status": "fail",
+      "title": "Capability hardening",
+      "detail": "Container does not drop ALL capabilities.",
+      "evidence": {
+        "cap_drop": null
+      },
+      "remediation": {
+        "text": "Drop all capabilities and add back only individually required capabilities.",
+        "docker_run": "add --cap-drop ALL"
+      },
+      "references": [
+        "https://docs.docker.com/engine/security/#linux-kernel-capabilities"
+      ]
+    },
+    {
+      "id": "AMMIT-DEV-003",
+      "name": "block_device_exposed",
+      "severity": "HIGH",
+      "status": "fail",
+      "title": "Host block device exposed",
+      "detail": "/dev/sda is passed through: Raw block devices can disclose or overwrite host data.",
+      "evidence": {
+        "path_in_container": "/dev/sda",
+        "path_on_host": "/dev/sda",
+        "permissions": "rwm"
+      },
+      "remediation": {
+        "text": "Remove the host device mapping unless the workload has a strict, reviewed requirement.",
+        "docker_run": "remove --device \u003cdevice\u003e"
+      },
+      "references": [
+        "https://docs.docker.com/engine/containers/run/#runtime-privilege-and-linux-capabilities"
+      ]
+    },
+    {
+      "id": "AMMIT-FS-001",
+      "name": "read_only_rootfs",
+      "severity": "LOW",
+      "status": "fail",
+      "title": "Read-only root filesystem",
+      "detail": "Root filesystem is writable.",
+      "evidence": {
+        "read_only": false
+      },
+      "remediation": {
+        "text": "Use a read-only root filesystem and explicit tmpfs mounts or volumes for required writes.",
+        "docker_run": "add --read-only"
+      },
+      "references": [
+        "https://docs.docker.com/engine/containers/run/#read-only"
+      ]
+    },
+    {
+      "id": "AMMIT-IMG-002",
+      "name": "image_not_digest_pinned",
+      "severity": "LOW",
+      "status": "fail",
+      "title": "Image not digest-pinned",
+      "detail": "Image is not pinned by a sha256 digest.",
+      "evidence": {
+        "image": "",
+        "reference_pinned": false,
+        "repo_digests": 0
+      },
+      "remediation": {
+        "text": "Run an image reference pinned by sha256 digest."
+      },
+      "references": [
+        "https://docs.docker.com/reference/cli/docker/image/pull/#pull-an-image-by-digest"
+      ]
+    },
+    {
+      "id": "AMMIT-MOUNT-001",
+      "name": "sensitive_host_mount",
+      "severity": "CRITICAL",
+      "status": "fail",
+      "title": "Sensitive host path mounted",
+      "detail": "grants control of the Docker daemon = root on host (read-write, mounted at /var/run/docker.sock).",
+      "evidence": {
+        "destination": "/var/run/docker.sock",
+        "rw": true,
+        "source": "/run/docker.sock"
+      },
+      "remediation": {
+        "text": "Remove the sensitive bind mount or replace it with a narrowly scoped, non-sensitive volume.",
+        "docker_run": "remove --mount or -v for the sensitive source"
+      },
+      "references": [
+        "https://docs.docker.com/engine/storage/bind-mounts/"
+      ]
+    },
+    {
+      "id": "AMMIT-NET-001",
+      "name": "host_network_namespace",
+      "severity": "MEDIUM",
+      "status": "fail",
+      "title": "Host network namespace",
+      "detail": "Uses host networking; there is no network isolation from the host.",
+      "evidence": {
+        "network_mode": "host"
+      },
+      "remediation": {
+        "text": "Use a private Docker network instead of host networking.",
+        "docker_run": "remove --network host"
+      },
+      "references": [
+        "CIS Docker Benchmark 5.9"
+      ]
+    },
+    {
+      "id": "AMMIT-NET-002",
+      "name": "port_all_interfaces",
+      "severity": "LOW",
+      "status": "fail",
+      "title": "Port exposed on all interfaces",
+      "detail": "8080/tcp is published on 0.0.0.0:8080; bind to 127.0.0.1 if it need not be public.",
+      "evidence": {
+        "container_port": "8080/tcp",
+        "host_ip": "0.0.0.0",
+        "host_port": "8080"
+      },
+      "remediation": {
+        "text": "Bind published ports to a loopback or explicitly trusted host address when public access is not required.",
+        "docker_run": "use -p 127.0.0.1:\u003chost\u003e:\u003ccontainer\u003e"
+      },
+      "references": [
+        "https://docs.docker.com/engine/network/port-publishing/"
+      ]
+    },
+    {
+      "id": "AMMIT-NS-001",
+      "name": "host_pid_namespace",
+      "severity": "HIGH",
+      "status": "fail",
+      "title": "Host PID namespace",
+      "detail": "Shares the host PID namespace; it can see and signal host processes.",
+      "evidence": {
+        "namespace_mode": "host"
+      },
+      "remediation": {
+        "text": "Use a private PID namespace.",
+        "docker_run": "remove --pid=host"
+      },
+      "references": [
+        "CIS Docker Benchmark 5.15"
+      ]
+    },
+    {
+      "id": "AMMIT-NS-002",
+      "name": "host_ipc_namespace",
+      "severity": "MEDIUM",
+      "status": "fail",
+      "title": "Host IPC namespace",
+      "detail": "Shares host IPC and can access host shared memory.",
+      "evidence": {
+        "namespace_mode": "host"
+      },
+      "remediation": {
+        "text": "Use a private IPC namespace.",
+        "docker_run": "remove --ipc=host"
+      },
+      "references": [
+        "CIS Docker Benchmark 5.17"
+      ]
+    },
+    {
+      "id": "AMMIT-NS-003",
+      "name": "host_uts_namespace",
+      "severity": "LOW",
+      "status": "fail",
+      "title": "Host UTS namespace",
+      "detail": "Shares the host UTS namespace and can change the host hostname.",
+      "evidence": {
+        "namespace_mode": "host"
+      },
+      "remediation": {
+        "text": "Use a private UTS namespace.",
+        "docker_run": "remove --uts=host"
+      },
+      "references": [
+        "CIS Docker Benchmark 5.21"
+      ]
+    },
+    {
+      "id": "AMMIT-PRIV-001",
+      "name": "privileged_mode",
+      "severity": "CRITICAL",
+      "status": "fail",
+      "title": "Privileged mode",
+      "detail": "Container runs --privileged: it has nearly all host capabilities and device access.",
+      "evidence": {
+        "privileged": true
+      },
+      "remediation": {
+        "text": "Remove privileged mode and grant only the capabilities and devices the workload requires.",
+        "docker_run": "remove --privileged"
+      },
+      "references": [
+        "https://docs.docker.com/engine/containers/run/#runtime-privilege-and-linux-capabilities"
+      ]
+    },
+    {
+      "id": "AMMIT-RES-001",
+      "name": "no_pid_limit",
+      "severity": "MEDIUM",
+      "status": "fail",
+      "title": "No PID limit",
+      "detail": "No positive PID limit is configured.",
+      "evidence": {
+        "pids_limit": null
+      },
+      "remediation": {
+        "text": "Set a PID limit appropriate for the workload.",
+        "docker_run": "add --pids-limit \u003cn\u003e"
+      },
+      "references": [
+        "CIS Docker Benchmark 5.28"
+      ]
+    },
+    {
+      "id": "AMMIT-RES-003",
+      "name": "no_memory_limit",
+      "severity": "LOW",
+      "status": "fail",
+      "title": "No memory limit",
+      "detail": "No memory limit is configured.",
+      "evidence": {
+        "memory_limit": 0
+      },
+      "remediation": {
+        "text": "Set a memory limit based on measured workload needs.",
+        "docker_run": "add --memory \u003csize\u003e"
+      },
+      "references": [
+        "CIS Docker Benchmark 5.10"
+      ]
+    },
+    {
+      "id": "AMMIT-SECOPT-001",
+      "name": "no_new_privileges",
+      "severity": "LOW",
+      "status": "fail",
+      "title": "no-new-privileges",
+      "detail": "no-new-privileges is not enabled.",
+      "evidence": {
+        "no_new_privileges": false
+      },
+      "remediation": {
+        "text": "Enable no-new-privileges.",
+        "docker_run": "add --security-opt no-new-privileges"
+      },
+      "references": [
+        "https://docs.docker.com/engine/containers/run/#security-configuration"
+      ]
+    },
+    {
+      "id": "AMMIT-SECOPT-002",
+      "name": "seccomp_disabled",
+      "severity": "HIGH",
+      "status": "fail",
+      "title": "Seccomp disabled",
+      "detail": "seccomp=unconfined removes the default syscall filter, exposing the full kernel syscall surface.",
+      "evidence": {
+        "option": "seccomp",
+        "value": "unconfined"
+      },
+      "remediation": {
+        "text": "Remove seccomp=unconfined or provide a narrowly scoped seccomp profile.",
+        "docker_run": "remove --security-opt seccomp=unconfined"
+      },
+      "references": [
+        "https://docs.docker.com/engine/security/seccomp/"
+      ]
+    },
+    {
+      "id": "AMMIT-SECOPT-003",
+      "name": "apparmor_disabled",
+      "severity": "HIGH",
+      "status": "fail",
+      "title": "AppArmor disabled",
+      "detail": "apparmor=unconfined removes the default mandatory access control profile.",
+      "evidence": {
+        "option": "apparmor",
+        "value": "unconfined"
+      },
+      "remediation": {
+        "text": "Remove apparmor=unconfined and use Docker's default or a workload-specific profile.",
+        "docker_run": "remove --security-opt apparmor=unconfined"
+      },
+      "references": [
+        "https://docs.docker.com/engine/security/apparmor/"
+      ]
+    },
+    {
+      "id": "AMMIT-SECOPT-004",
+      "name": "selinux_labeling_disabled",
+      "severity": "MEDIUM",
+      "status": "fail",
+      "title": "SELinux labeling disabled",
+      "detail": "label=disable turns off SELinux separation for this container.",
+      "evidence": {
+        "option": "label",
+        "value": "disable"
+      },
+      "remediation": {
+        "text": "Remove label=disable and apply an appropriate SELinux label.",
+        "docker_run": "remove --security-opt label=disable"
+      },
+      "references": [
+        "https://docs.docker.com/engine/security/selinux/"
+      ]
+    },
+    {
+      "id": "AMMIT-SECOPT-005",
+      "name": "system_paths_unconfined",
+      "severity": "HIGH",
+      "status": "fail",
+      "title": "Masked system paths unconfined",
+      "detail": "systempaths=unconfined unmasks sensitive /proc and /sys paths inside the container.",
+      "evidence": {
+        "option": "systempaths",
+        "value": "unconfined"
+      },
+      "remediation": {
+        "text": "Remove systempaths=unconfined and retain Docker's masked paths.",
+        "docker_run": "remove --security-opt systempaths=unconfined"
+      },
+      "references": [
+        "https://docs.docker.com/engine/containers/run/#security-configuration"
+      ]
+    },
+    {
+      "id": "AMMIT-USER-001",
+      "name": "non_root_user",
+      "severity": "HIGH",
+      "status": "fail",
+      "title": "Runs as root",
+      "detail": "No non-root USER is set; a container escape can inherit root privileges.",
+      "evidence": {
+        "user": "root"
+      },
+      "remediation": {
+        "text": "Set an unprivileged USER in the image or start the container with a non-root UID.",
+        "docker_run": "add --user \u003cuid\u003e:\u003cgid\u003e"
+      },
+      "references": [
+        "https://docs.docker.com/build/building/best-practices/#user"
+      ]
+    }
+  ],
+  "summary": {
+    "CRITICAL": 3,
+    "HIGH": 6,
+    "LOW": 7,
+    "MEDIUM": 4
+  },
+  "verdict": "DEVOURED",
+  "ruleset": "2026.12"
+}

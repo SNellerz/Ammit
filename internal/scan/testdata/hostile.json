@@ -1,0 +1,37 @@
+{
+  "Config": {"User": "root"},
+  "HostConfig": {
+    "Privileged": true,
+    "CapAdd": ["ALL"],
+    "SecurityOpt": [
+      "seccomp=unconfined",
+      "apparmor=unconfined",
+      "label=disable",
+      "systempaths=unconfined"
+    ],
+    "PidMode": "host",
+    "NetworkMode": "host",
+    "IpcMode": "host",
+    "UTSMode": "host",
+    "Devices": [
+      {
+        "PathOnHost": "/dev/sda",
+        "PathInContainer": "/dev/sda",
+        "CgroupPermissions": "rwm"
+      }
+    ],
+    "PortBindings": {
+      "8080/tcp": [
+        {"HostIp": "0.0.0.0", "HostPort": "8080"}
+      ]
+    }
+  },
+  "Mounts": [
+    {
+      "Type": "bind",
+      "Source": "/run/docker.sock",
+      "Destination": "/var/run/docker.sock",
+      "RW": true
+    }
+  ]
+}

@@ -1,0 +1,145 @@
+{
+  "$id": "https://snellerz.github.io/Ammit/schemas/v1/config.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "cap_add": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "cap_drop": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "cmd": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "created": {
+      "type": "string"
+    },
+    "entrypoint": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "env": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "id": {
+      "type": "string"
+    },
+    "image": {
+      "type": "string"
+    },
+    "image_digest": {
+      "type": "string"
+    },
+    "image_id": {
+      "type": "string"
+    },
+    "memory_limit": {
+      "type": "integer"
+    },
+    "mounts": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "destination": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "rw": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "destination",
+          "mode",
+          "rw",
+          "source",
+          "type"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "name": {
+      "type": "string"
+    },
+    "nano_cpus": {
+      "type": "integer"
+    },
+    "oom_killed": {
+      "type": "boolean"
+    },
+    "readonly_rootfs": {
+      "type": "boolean"
+    },
+    "restart_policy": {
+      "type": "string"
+    },
+    "running": {
+      "type": "boolean"
+    },
+    "security_options": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "state": {
+      "type": "string"
+    },
+    "user": {
+      "type": "string"
+    },
+    "working_dir": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "cap_add",
+    "cap_drop",
+    "cmd",
+    "created",
+    "entrypoint",
+    "env",
+    "id",
+    "image",
+    "image_digest",
+    "image_id",
+    "memory_limit",
+    "mounts",
+    "name",
+    "nano_cpus",
+    "oom_killed",
+    "readonly_rootfs",
+    "restart_policy",
+    "running",
+    "security_options",
+    "state",
+    "user",
+    "working_dir"
+  ],
+  "title": "ammit config report",
+  "type": "object"
+}

@@ -1,0 +1,47 @@
+{
+  "$id": "https://snellerz.github.io/Ammit/schemas/v1/ls.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "containers": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "full_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "full_id",
+          "id",
+          "image",
+          "name",
+          "state",
+          "status"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "containers"
+  ],
+  "title": "ammit ls report",
+  "type": "object"
+}

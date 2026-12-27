@@ -1,15 +1,24 @@
 // Package render contains small, dependency-free helpers for clean terminal
 // output: ANSI colour (auto-disabled when not a TTY or NO_COLOR is set),
 // section headers, key/value rows, simple tables, and human byte formatting.
+//
+// All output goes through a package-level writer (os.Stdout by default) that
+// callers can redirect with SetOutput, e.g. to capture text for a JSON
+// envelope without re-running a command.
 package render
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"strings"
+	"unicode/utf8"
 )
 
-var useColor = detectColor()
+var (
+	useColor           = detectColor()
+	out      io.Writer = os.Stdout
+)
 
 func detectColor() bool {
 	if os.Getenv("NO_COLOR") != "" {
@@ -25,6 +34,20 @@ func detectColor() bool {
 
 // SetColor lets callers force colour on/off (e.g. a --no-color flag).
 func SetColor(on bool) { useColor = on }
+
+// ColorEnabled reports whether ANSI colour is currently emitted.
+func ColorEnabled() bool { return useColor }
+
+// SetOutput redirects all rendered output to w. Passing nil restores stdout.
+func SetOutput(w io.Writer) {
+	if w == nil {
+		w = os.Stdout
+	}
+	out = w
+}
+
+// Output returns the writer currently receiving rendered output.
+func Output() io.Writer { return out }
 
 const (
 	reset  = "\033[0m"
@@ -52,25 +75,33 @@ func Yellow(s string) string { return c(yellow, s) }
 func Blue(s string) string   { return c(blue, s) }
 func Cyan(s string) string   { return c(cyan, s) }
 
+const sectionWidth = 56
+
 // Section prints a titled header bar.
 func Section(title string) {
-	fmt.Println()
-	fmt.Println(c(cyan, "┌─ "+c(bold, title)+" "+strings.Repeat("─", max(0, 52-len(title)))))
+	fmt.Fprintln(out)
+	pad := max(0, sectionWidth-4-utf8.RuneCountInString(title))
+	fmt.Fprintln(out, c(cyan, "┌─ "+c(bold, title)+" "+strings.Repeat("─", pad)))
 }
 
 // KV prints an aligned key/value row beneath a section.
 func KV(key, value string) {
-	fmt.Printf("%s %-22s %s\n", c(cyan, "│"), c(dim, key), value)
+	fmt.Fprintf(out, "%s %s %s\n", c(cyan, "│"), c(dim, fmt.Sprintf("%-22s", key)), value)
 }
 
 // Line prints a free-form indented line within a section.
 func Line(s string) {
-	fmt.Printf("%s %s\n", c(cyan, "│"), s)
+	fmt.Fprintf(out, "%s %s\n", c(cyan, "│"), s)
+}
+
+// Println prints a plain line outside of any section.
+func Println(s string) {
+	fmt.Fprintln(out, s)
 }
 
 // EndSection closes the visual block.
 func EndSection() {
-	fmt.Println(c(cyan, "└"+strings.Repeat("─", 56)))
+	fmt.Fprintln(out, c(cyan, "└"+strings.Repeat("─", sectionWidth)))
 }
 
 // Bytes renders a byte count in a human-friendly unit.
@@ -123,11 +154,4 @@ func Severity(level string) string {
 	default:
 		return level
 	}
-}
-
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }

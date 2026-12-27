@@ -1,12 +1,16 @@
 ---
 id: branding
 title: Brand System
+description: Ammit wordmarks, palette, voice, and security verdict terminology.
 ---
 
 # Brand System
 
 ## Tagline
 
+**Docker diagnostics and security, without the noise.**
+
+For campaign and visual lockups, the shorter brand line is:
 **Weigh every container.**
 
 ## Core palette
@@ -26,3 +30,7 @@ title: Brand System
 - `DEVOURED` for critical findings
 - `HIGH`, `MEDIUM`, `LOW` for graded risk
 - `WORTHY` for pass findings
+
+Use dramatic brand language in marketing and product surfaces. Technical
+documentation should lead with the stable severity and finding status, with
+verdict language as supporting context.

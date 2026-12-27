@@ -1,8 +1,12 @@
 package docker
 
 import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestNewBlocksInsecureHTTPHostByDefault(t *testing.T) {
@@ -13,6 +17,60 @@ func TestNewBlocksInsecureHTTPHostByDefault(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "AMMIT_INSECURE_DOCKER_HOST") {
 		t.Fatalf("expected opt-in guidance in error, got %v", err)
+	}
+}
+
+func TestClientNegotiatesDownAndDecodesInfoAndImage(t *testing.T) {
+	t.Setenv("AMMIT_INSECURE_DOCKER_HOST", "1")
+	var requested []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requested = append(requested, r.URL.Path)
+		switch r.URL.Path {
+		case "/_ping":
+			w.Header().Set("API-Version", "1.41")
+			_, _ = w.Write([]byte("OK"))
+		case "/v1.41/info":
+			_, _ = w.Write([]byte(`{"ServerVersion":"24.0","CgroupVersion":"2","SecurityOptions":["name=seccomp,profile=builtin"],"Swarm":{"LocalNodeState":"inactive"},"RegistryConfig":{"InsecureRegistryCIDRs":[]}}`))
+		case "/v1.41/images/sha256:test/json":
+			_, _ = w.Write([]byte(`{"Id":"sha256:test","RepoDigests":["app@sha256:test"],"Created":"2026-01-01T00:00:00Z","Os":"linux","Architecture":"amd64","Config":{"User":"1000"}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	client, err := New(server.URL, WithTimeout(7*time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if client.http.Timeout != 7*time.Second {
+		t.Fatalf("timeout = %v", client.http.Timeout)
+	}
+	if err := client.Ping(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	info, err := client.Info(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.ServerVersion != "24.0" || info.Swarm.LocalNodeState != "inactive" {
+		t.Fatalf("unexpected info: %+v", info)
+	}
+	image, err := client.ImageInspect(t.Context(), "sha256:test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(image.RepoDigests) != 1 || image.Config.User != "1000" {
+		t.Fatalf("unexpected image: %+v", image)
+	}
+	if got := strings.Join(requested, ","); !strings.Contains(got, "/v1.41/info") {
+		t.Fatalf("client did not negotiate to daemon API: %s", got)
+	}
+}
+
+func TestWithTimeoutRejectsNonPositiveValues(t *testing.T) {
+	if _, err := New("", WithTimeout(0)); err == nil {
+		t.Fatal("expected invalid timeout error")
 	}
 }
 
@@ -77,5 +135,21 @@ func TestResolveFromListByName(t *testing.T) {
 	}
 	if got, want := ct.ID, list[1].ID; got != want {
 		t.Fatalf("id = %q, want %q", got, want)
+	}
+}
+
+func TestResolveFromListSentinelErrors(t *testing.T) {
+	list := []ContainerSummary{
+		{ID: "abc1111111111111111111111111111111111111111111111111111111111111", Names: []string{"/api-1"}},
+		{ID: "abc2222222222222222222222222222222222222222222222222222222222222", Names: []string{"/api-2"}},
+	}
+	if _, err := resolveFromList(list, "abc"); !errors.Is(err, ErrAmbiguous) {
+		t.Fatalf("expected ErrAmbiguous, got %v", err)
+	}
+	if _, err := resolveFromList(list, "zzz"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound, got %v", err)
+	}
+	if _, err := resolveFromList(list, "abc1"); err != nil {
+		t.Fatalf("unique prefix should resolve, got %v", err)
 	}
 }

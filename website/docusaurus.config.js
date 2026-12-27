@@ -1,7 +1,7 @@
 /** @type {import('@docusaurus/types').Config} */
 const config = {
   title: 'ammit',
-  tagline: 'Weigh every container. Devour the unworthy.',
+  tagline: 'Docker diagnostics and security, without the noise.',
   favicon: 'img/branding/ammit-mark-favicon.svg',
 
   url: 'https://snellerz.github.io',
@@ -38,10 +38,28 @@ const config = {
     ]
   ],
 
+  plugins: [
+    require.resolve('./plugins/search-index')
+  ],
+
   themeConfig:
     /** @type {import('@docusaurus/preset-classic').ThemeConfig} */
     ({
       image: 'img/branding/ammit-wordmark.svg',
+      metadata: [
+        {
+          name: 'description',
+          content:
+            'ammit is a zero-dependency CLI for Docker diagnostics, container security checks, automation, and read-only MCP inspection.'
+        },
+        {
+          name: 'keywords',
+          content:
+            'Docker security, container security, Docker CLI, DevSecOps, container diagnostics, MCP, JSON automation'
+        },
+        {name: 'og:type', content: 'website'},
+        {name: 'twitter:card', content: 'summary_large_image'}
+      ],
       colorMode: {
         defaultMode: 'dark',
         disableSwitch: false,
@@ -56,10 +74,34 @@ const config = {
         },
         items: [
           {
-            type: 'docSidebar',
-            sidebarId: 'tutorialSidebar',
+            to: '/quickstart',
             position: 'left',
-            label: 'Docs'
+            label: 'Get started'
+          },
+          {
+            type: 'dropdown',
+            position: 'left',
+            label: 'Guides',
+            items: [
+              {to: '/guides/ci', label: 'CI and policy'},
+              {to: '/guides/mcp', label: 'MCP'},
+              {to: '/guides/docker-access', label: 'Docker access'},
+              {to: '/json-automation', label: 'JSON automation'}
+            ]
+          },
+          {
+            to: '/commands',
+            position: 'left',
+            label: 'Reference'
+          },
+          {
+            to: '/checks',
+            position: 'left',
+            label: 'Security checks'
+          },
+          {
+            type: 'custom-search',
+            position: 'right'
           },
           {
             href: 'https://github.com/SNellerz/Ammit',
@@ -75,12 +117,24 @@ const config = {
             title: 'Docs',
             items: [
               {
-                label: 'Overview',
+                label: 'Get started',
                 to: '/'
               },
               {
                 label: 'Command Reference',
                 to: '/commands'
+              },
+              {
+                label: 'Security checks',
+                to: '/checks'
+              },
+              {
+                label: 'JSON schemas',
+                to: '/schemas'
+              },
+              {
+                label: 'MCP',
+                to: '/guides/mcp'
               }
             ]
           },
@@ -90,6 +144,10 @@ const config = {
               {
                 label: 'GitHub Issues',
                 href: 'https://github.com/SNellerz/Ammit/issues'
+              },
+              {
+                label: 'Security policy',
+                href: 'https://github.com/SNellerz/Ammit/blob/main/SECURITY.md'
               }
             ]
           },
@@ -107,7 +165,7 @@ const config = {
             ]
           }
         ],
-        copyright: `Copyright ${new Date().getFullYear()} ammit`
+        copyright: `Copyright ${new Date().getFullYear()} Ammit. Built for operators, released under Apache 2.0.`
       }
     })
 };

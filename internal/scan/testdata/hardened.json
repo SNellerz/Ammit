@@ -1,0 +1,8 @@
+{
+  "Config": {"User": "10001"},
+  "HostConfig": {
+    "CapDrop": ["ALL"],
+    "ReadonlyRootfs": true,
+    "SecurityOpt": ["no-new-privileges:true"]
+  }
+}

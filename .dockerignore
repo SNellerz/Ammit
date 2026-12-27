@@ -1,0 +1,14 @@
+# Keep the Docker build context to just the Go sources.
+.git
+.github
+.DS_Store
+ammit
+ammit.exe
+dist
+out
+website
+assets
+packaging
+install.sh
+*.md
+LICENSE

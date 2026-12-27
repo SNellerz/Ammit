@@ -5,155 +5,171 @@
 package scan
 
 import (
-	"context"
-	"encoding/json"
-	"fmt"
-	"os/exec"
+	"path"
+	"sort"
+	"strconv"
 	"strings"
-	"time"
-
-	"github.com/SvenNellerz/ammit/internal/docker"
 )
-
-// Finding is a single security result.
-type Finding struct {
-	Severity string // CRITICAL, HIGH, MEDIUM, LOW, PASS
-	Check    string
-	Detail   string
-}
 
 // dangerousCaps are Linux capabilities that materially widen the blast radius.
 var dangerousCaps = map[string]string{
-	"SYS_ADMIN":       "near-root; can mount filesystems, manipulate namespaces",
-	"NET_ADMIN":       "can reconfigure host networking",
-	"SYS_PTRACE":      "can inspect/modify other processes' memory",
-	"SYS_MODULE":      "can load kernel modules (full host compromise)",
-	"DAC_READ_SEARCH": "can bypass file read permission checks",
-	"SYS_RAWIO":       "raw I/O port access",
+	"SYS_ADMIN":          "near-root; can mount filesystems, manipulate namespaces",
+	"NET_ADMIN":          "can reconfigure host networking",
+	"SYS_PTRACE":         "can inspect/modify other processes' memory",
+	"SYS_MODULE":         "can load kernel modules (full host compromise)",
+	"DAC_READ_SEARCH":    "can bypass file read permission checks",
+	"SYS_RAWIO":          "raw I/O port access",
+	"SYS_BOOT":           "can reboot the host",
+	"BPF":                "can load eBPF programs with kernel-level visibility",
+	"SYS_TIME":           "can alter the system clock",
+	"MAC_ADMIN":          "can override mandatory access control policy",
+	"MAC_OVERRIDE":       "can bypass MAC policy file restrictions",
+	"SYSLOG":             "can inspect kernel logs and sensitive data",
+	"DAC_OVERRIDE":       "can bypass discretionary access checks",
+	"SETUID":             "can manipulate process user IDs",
+	"SETGID":             "can manipulate process group IDs",
+	"SYS_CHROOT":         "can enter a different filesystem root",
+	"CHECKPOINT_RESTORE": "can alter process checkpoints and namespaces",
+	"PERFMON":            "can access performance monitoring interfaces",
+	"SYS_RESOURCE":       "can override resource limits",
+	"AUDIT_CONTROL":      "can alter audit configuration and logs",
+	"LINUX_IMMUTABLE":    "can manipulate immutable filesystem attributes",
 }
 
-// sensitiveMounts are host paths that, when bind-mounted, are commonly abused.
-var sensitiveMounts = map[string]string{
-	"/var/run/docker.sock": "grants control of the Docker daemon = root on host",
-	"/":                    "host root filesystem mounted into container",
-	"/etc":                 "host configuration exposed",
-	"/proc":                "host process table exposed",
-	"/sys":                 "host kernel interfaces exposed",
-	"/var/run":             "host runtime sockets exposed",
+// sensitivePath describes a host path that, when bind-mounted, is commonly
+// abused. Paths are matched after normalisation (see normaliseHostPath) either
+// exactly or, unless exactOnly is set, as a parent directory of the mount
+// source. alwaysCritical marks paths where read-only mode offers no protection
+// (sockets can still be written to).
+type sensitivePath struct {
+	path           string
+	reason         string
+	exactOnly      bool
+	alwaysCritical bool
 }
 
-// Config runs the built-in configuration checks against an inspection.
-func Config(ins *docker.Inspection) []Finding {
-	var f []Finding
-	add := func(sev, check, detail string) { f = append(f, Finding{sev, check, detail}) }
+var sensitivePaths = []sensitivePath{
+	{path: "/run/docker.sock", reason: "grants control of the Docker daemon = root on host", alwaysCritical: true},
+	{path: "/run/containerd/containerd.sock", reason: "grants control of containerd = root on host", alwaysCritical: true},
+	{path: "/run/podman/podman.sock", reason: "grants control of Podman = root on host", alwaysCritical: true},
+	{path: "/run/crio/crio.sock", reason: "grants control of CRI-O = root on host", alwaysCritical: true},
+	{path: "/run/k3s/containerd/containerd.sock", reason: "grants control of the k3s containerd daemon = root on host", alwaysCritical: true},
+	{path: "/", reason: "host root filesystem mounted into container", exactOnly: true},
+	{path: "/etc/shadow", reason: "host password hashes exposed", alwaysCritical: true},
+	{path: "/etc/sudoers", reason: "host sudo policy exposed"},
+	{path: "/etc/sudoers.d", reason: "host sudo policy exposed"},
+	{path: "/etc/ssh", reason: "host SSH configuration and host keys exposed"},
+	{path: "/etc/docker", reason: "Docker daemon configuration exposed"},
+	{path: "/etc/kubernetes", reason: "Kubernetes control-plane configuration and certificates exposed"},
+	{path: "/etc", reason: "host configuration exposed"},
+	{path: "/proc", reason: "host process table exposed"},
+	{path: "/sys", reason: "host kernel interfaces exposed"},
+	{path: "/dev", reason: "host devices exposed"},
+	{path: "/boot", reason: "host kernel and bootloader exposed"},
+	{path: "/root", reason: "host root home directory exposed"},
+	{path: "/run", reason: "host runtime sockets exposed"},
+	{path: "/var/lib/docker", reason: "Docker daemon state exposed"},
+	{path: "/var/lib/kubelet", reason: "kubelet state and pod secrets exposed"},
+	{path: "/var/lib/etcd", reason: "etcd control-plane state exposed"},
+	{path: "/var/lib/containerd", reason: "containerd state exposed"},
+	{path: "/var/log", reason: "host logs and potentially sensitive operational data exposed"},
+	{path: "/home", reason: "host user home directories exposed"},
+	{path: "/usr", reason: "host system software exposed"},
+	{path: "/lib64", reason: "host system libraries exposed"},
+	{path: "/lib", reason: "host system libraries exposed"},
+	{path: "/bin", reason: "host system executables exposed"},
+	{path: "/sbin", reason: "host system executables exposed"},
+}
 
-	// Privileged mode.
-	if ins.HostConfig.Privileged {
-		add("CRITICAL", "Privileged mode",
-			"Container runs --privileged: it has nearly all host capabilities and device access. Avoid unless strictly required.")
-	} else {
-		add("PASS", "Privileged mode", "Not privileged.")
+// benignPaths are host paths that are routinely bind-mounted for legitimate
+// reasons (timezone, CA bundles, DNS, pseudo-devices) and carry negligible
+// risk. They are matched exactly after normalisation and never reported.
+var benignPaths = map[string]bool{
+	"/etc/localtime":                     true,
+	"/etc/timezone":                      true,
+	"/etc/hosts":                         true,
+	"/etc/hostname":                      true,
+	"/etc/resolv.conf":                   true,
+	"/etc/ssl/certs":                     true,
+	"/etc/ssl/certs/ca-certificates.crt": true,
+	"/etc/ssl/cert.pem":                  true,
+	"/etc/pki/tls/certs":                 true,
+	"/etc/pki/ca-trust":                  true,
+	"/etc/ca-certificates":               true,
+	"/dev/null":                          true,
+	"/dev/zero":                          true,
+	"/dev/random":                        true,
+	"/dev/urandom":                       true,
+	"/dev/shm":                           true,
+	"/dev/tty":                           true,
+	"/dev/fuse":                          true,
+}
+
+func init() {
+	// Longest path first so the most specific entry wins.
+	sort.SliceStable(sensitivePaths, func(i, j int) bool {
+		return len(sensitivePaths[i].path) > len(sensitivePaths[j].path)
+	})
+}
+
+// normaliseHostPath cleans a bind source and folds the legacy /var/run symlink
+// onto /run so both spellings are treated identically.
+func normaliseHostPath(p string) string {
+	p = path.Clean(strings.TrimSpace(p))
+	if p == "/var/run" {
+		return "/run"
 	}
-
-	// Running as root.
-	user := strings.TrimSpace(ins.Config.User)
-	if user == "" || user == "root" || strings.HasPrefix(user, "0") {
-		add("HIGH", "Runs as root",
-			"No non-root USER set. A container escape inherits root. Set USER to an unprivileged uid.")
-	} else {
-		add("PASS", "Runs as root", "Runs as non-root user "+user+".")
+	if strings.HasPrefix(p, "/var/run/") {
+		return "/run" + strings.TrimPrefix(p, "/var/run")
 	}
+	return p
+}
 
-	// Dangerous capabilities.
-	for _, cap := range ins.HostConfig.CapAdd {
-		name := strings.TrimPrefix(strings.ToUpper(cap), "CAP_")
-		if reason, bad := dangerousCaps[name]; bad {
-			add("HIGH", "Dangerous capability: "+name, "Added capability — "+reason+".")
+// matchSensitive returns the most specific sensitive path covering src.
+func matchSensitive(src string) (sensitivePath, bool) {
+	norm := normaliseHostPath(src)
+	if !strings.HasPrefix(norm, "/") || benignPaths[norm] {
+		return sensitivePath{}, false
+	}
+	for _, sp := range sensitivePaths {
+		if norm == sp.path {
+			return sp, true
+		}
+		if !sp.exactOnly && strings.HasPrefix(norm, sp.path+"/") {
+			return sp, true
 		}
 	}
+	return sensitivePath{}, false
+}
 
-	// Capability hardening: did they drop ALL?
-	droppedAll := false
-	for _, d := range ins.HostConfig.CapDrop {
-		if strings.EqualFold(d, "ALL") {
-			droppedAll = true
-		}
+// isRootUser reports whether a Config.User value ("", "root", "0", "0:0",
+// "root:root", "0:1000", ...) resolves to uid 0.
+func isRootUser(user string) bool {
+	user = strings.TrimSpace(user)
+	if user == "" {
+		return true
 	}
-	if droppedAll {
-		add("PASS", "Capability hardening", "Drops ALL capabilities (good baseline).")
-	} else {
-		add("LOW", "Capability hardening",
-			"Container does not drop ALL capabilities. Consider --cap-drop ALL then add back only what is needed.")
+	uid := user
+	if i := strings.Index(user, ":"); i >= 0 {
+		uid = user[:i]
 	}
+	uid = strings.TrimSpace(uid)
+	if uid == "" || strings.EqualFold(uid, "root") {
+		return true
+	}
+	if n, err := strconv.ParseInt(uid, 10, 64); err == nil {
+		return n == 0
+	}
+	return false
+}
 
-	// Sensitive bind mounts.
-	for _, b := range ins.HostConfig.Binds {
-		src := b
-		if i := strings.Index(b, ":"); i >= 0 {
-			src = b[:i]
-		}
-		if reason, bad := sensitiveMounts[src]; bad {
-			add("CRITICAL", "Sensitive host mount: "+src, reason+".")
-		}
+// splitSecurityOpt splits "key=value" or "key:value" into its parts.
+func splitSecurityOpt(o string) (key, val string) {
+	o = strings.TrimSpace(o)
+	if i := strings.IndexAny(o, "=:"); i >= 0 {
+		return strings.ToLower(o[:i]), o[i+1:]
 	}
-	for _, mnt := range ins.Mounts {
-		if reason, bad := sensitiveMounts[mnt.Source]; bad {
-			sev := "HIGH"
-			if mnt.RW {
-				sev = "CRITICAL"
-			}
-			rw := "read-only"
-			if mnt.RW {
-				rw = "READ-WRITE"
-			}
-			add(sev, "Sensitive host mount: "+mnt.Source, fmt.Sprintf("%s (%s).", reason, rw))
-		}
-	}
-
-	// Read-only root filesystem.
-	if ins.HostConfig.ReadonlyRootfs {
-		add("PASS", "Read-only rootfs", "Root filesystem is read-only.")
-	} else {
-		add("LOW", "Read-only rootfs",
-			"Root filesystem is writable. Consider --read-only with explicit tmpfs/volumes for paths that need writes.")
-	}
-
-	// no-new-privileges.
-	hasNNP := false
-	for _, o := range ins.HostConfig.SecurityOpt {
-		if strings.Contains(o, "no-new-privileges") {
-			hasNNP = true
-		}
-	}
-	if hasNNP {
-		add("PASS", "no-new-privileges", "Set; setuid binaries cannot escalate.")
-	} else {
-		add("LOW", "no-new-privileges",
-			"Not set. Add --security-opt no-new-privileges to block privilege escalation via setuid binaries.")
-	}
-
-	// Host namespaces.
-	if ins.HostConfig.PidMode == "host" {
-		add("HIGH", "Host PID namespace", "Shares the host PID namespace; can see and signal host processes.")
-	}
-	if strings.HasPrefix(ins.HostConfig.NetworkMode, "host") {
-		add("MEDIUM", "Host network namespace", "Uses host networking; no network isolation from the host.")
-	}
-	if ins.HostConfig.IpcMode == "host" {
-		add("MEDIUM", "Host IPC namespace", "Shares host IPC; can access host shared memory.")
-	}
-
-	// Exposed ports bound to all interfaces.
-	for port, bindings := range ins.HostConfig.PortBindings {
-		for _, b := range bindings {
-			if b.HostIP == "" || b.HostIP == "0.0.0.0" || b.HostIP == "::" {
-				add("LOW", "Port exposed on all interfaces",
-					fmt.Sprintf("%s published on %s:%s. Bind to 127.0.0.1 if it need not be public.", port, orAll(b.HostIP), b.HostPort))
-			}
-		}
-	}
-
-	return f
+	return strings.ToLower(o), ""
 }
 
 func orAll(ip string) string {
@@ -163,74 +179,32 @@ func orAll(ip string) string {
 	return ip
 }
 
-// trivyReport is the slice of Trivy's JSON we consume.
-type trivyReport struct {
-	Results []struct {
-		Target          string `json:"Target"`
-		Vulnerabilities []struct {
-			VulnerabilityID  string `json:"VulnerabilityID"`
-			PkgName          string `json:"PkgName"`
-			InstalledVersion string `json:"InstalledVersion"`
-			FixedVersion     string `json:"FixedVersion"`
-			Severity         string `json:"Severity"`
-			Title            string `json:"Title"`
-		} `json:"Vulnerabilities"`
-	} `json:"Results"`
+func orSame(v, fallback string) string {
+	if v == "" {
+		return fallback
+	}
+	return v
 }
 
-// TrivyAvailable reports whether the trivy binary is on PATH.
-func TrivyAvailable() bool {
-	_, err := exec.LookPath("trivy")
-	return err == nil
+func orDefault(v, fallback string) string {
+	if v == "" {
+		return fallback
+	}
+	return v
 }
-
-// CVEs runs `trivy image` against the container's image and returns findings.
-// Returns (nil, nil) with a helpful message handled by the caller if trivy is
-// missing. The scan can be slow on first run (DB download), so we give it a
-// generous timeout.
-func CVEs(ctx context.Context, image string) ([]Finding, error) {
-	if !TrivyAvailable() {
-		return nil, fmt.Errorf("trivy not found on PATH")
-	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-	defer cancel()
-
-	cmd := exec.CommandContext(ctx, "trivy", "image",
-		"--quiet", "--format", "json", "--scanners", "vuln", image)
-	out, err := cmd.Output()
-	if err != nil {
-		return nil, fmt.Errorf("running trivy: %w", err)
-	}
-
-	var rep trivyReport
-	if err := json.Unmarshal(out, &rep); err != nil {
-		return nil, fmt.Errorf("parsing trivy output: %w", err)
-	}
-
-	var f []Finding
-	for _, r := range rep.Results {
-		for _, v := range r.Vulnerabilities {
-			fix := v.FixedVersion
-			if fix == "" {
-				fix = "no fix yet"
-			}
-			f = append(f, Finding{
-				Severity: v.Severity,
-				Check:    v.VulnerabilityID + " (" + v.PkgName + ")",
-				Detail:   fmt.Sprintf("%s %s → %s", v.InstalledVersion, arrow(), fix),
-			})
-		}
-	}
-	return f, nil
-}
-
-func arrow() string { return "fixed in" }
 
 // Summarise counts findings by severity for a one-line headline.
 func Summarise(findings []Finding) map[string]int {
 	counts := map[string]int{}
 	for _, f := range findings {
-		counts[strings.ToUpper(f.Severity)]++
+		if f.Status == StatusSuppressed {
+			continue
+		}
+		key := string(f.Severity)
+		if f.Status == StatusPass {
+			key = "PASS"
+		}
+		counts[key]++
 	}
 	return counts
 }

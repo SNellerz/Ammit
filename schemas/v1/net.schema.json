@@ -1,0 +1,112 @@
+{
+  "$id": "https://snellerz.github.io/Ammit/schemas/v1/net.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "network_mode": {
+      "type": "string"
+    },
+    "networks": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "properties": {
+          "gateway": {
+            "type": "string"
+          },
+          "ip_address": {
+            "type": "string"
+          },
+          "ip_prefix_len": {
+            "type": "integer"
+          },
+          "mac_address": {
+            "type": "string"
+          },
+          "network_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "gateway",
+          "ip_address",
+          "ip_prefix_len",
+          "mac_address",
+          "network_id"
+        ],
+        "type": "object"
+      },
+      "type": "object"
+    },
+    "port_bindings": {
+      "additionalProperties": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "host_ip": {
+              "type": "string"
+            },
+            "host_port": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "host_ip",
+            "host_port"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "type": "object"
+    },
+    "traffic": {
+      "additionalProperties": false,
+      "properties": {
+        "rx_bytes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rx_dropped": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rx_errors": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tx_bytes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tx_dropped": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tx_errors": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rx_bytes",
+        "rx_dropped",
+        "rx_errors",
+        "tx_bytes",
+        "tx_dropped",
+        "tx_errors"
+      ],
+      "type": "object"
+    },
+    "traffic_present": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "network_mode",
+    "networks",
+    "port_bindings",
+    "traffic_present"
+  ],
+  "title": "ammit net report",
+  "type": "object"
+}

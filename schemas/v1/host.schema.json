@@ -1,0 +1,186 @@
+{
+  "$id": "https://snellerz.github.io/Ammit/schemas/v1/host.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "cgroup_driver": {
+      "type": "string"
+    },
+    "cgroup_version": {
+      "type": "string"
+    },
+    "default_runtime": {
+      "type": "string"
+    },
+    "experimental": {
+      "type": "boolean"
+    },
+    "findings": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "check": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "evidence": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "remediation": {
+            "additionalProperties": false,
+            "properties": {
+              "compose": {
+                "type": "string"
+              },
+              "docker_run": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "type": "object"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "fail",
+              "pass",
+              "info",
+              "suppressed",
+              "error"
+            ],
+            "type": "string"
+          },
+          "suppression": {
+            "additionalProperties": false,
+            "properties": {
+              "expires": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "check",
+          "detail",
+          "id",
+          "name",
+          "severity",
+          "status"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "kernel_version": {
+      "type": "string"
+    },
+    "live_restore": {
+      "type": "boolean"
+    },
+    "operating_system": {
+      "type": "string"
+    },
+    "policy": {
+      "additionalProperties": false,
+      "properties": {
+        "fail_on": {
+          "type": "string"
+        },
+        "failed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "fail_on",
+        "failed"
+      ],
+      "type": "object"
+    },
+    "rootless": {
+      "type": "boolean"
+    },
+    "ruleset": {
+      "type": "string"
+    },
+    "security_options": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "server_version": {
+      "type": "string"
+    },
+    "summary": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "type": "object"
+    },
+    "verdict": {
+      "enum": [
+        "WORTHY",
+        "WEIGHED",
+        "DEVOURED"
+      ],
+      "type": "string"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "cgroup_driver",
+    "cgroup_version",
+    "default_runtime",
+    "experimental",
+    "findings",
+    "kernel_version",
+    "live_restore",
+    "operating_system",
+    "rootless",
+    "ruleset",
+    "security_options",
+    "server_version",
+    "summary",
+    "verdict",
+    "warnings"
+  ],
+  "title": "ammit host report",
+  "type": "object"
+}

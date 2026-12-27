@@ -1,0 +1,72 @@
+{
+  "$id": "https://snellerz.github.io/Ammit/schemas/v1/stats.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "blk_read_bytes": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "blk_write_bytes": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "cpu_percent": {
+      "type": "number"
+    },
+    "mem_limit": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "mem_percent": {
+      "type": "number"
+    },
+    "mem_usage": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "name": {
+      "type": "string"
+    },
+    "net_rx_bytes": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "net_rx_dropped": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "net_rx_errors": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "net_tx_bytes": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "net_tx_dropped": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "net_tx_errors": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "online_cpus": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "running": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "name",
+    "running"
+  ],
+  "title": "ammit stats report",
+  "type": "object"
+}

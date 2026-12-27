@@ -1,0 +1,173 @@
+{
+  "findings": [
+    {
+      "id": "AMMIT-CAP-003",
+      "name": "drop_all_capabilities",
+      "severity": "LOW",
+      "status": "fail",
+      "title": "Capability hardening",
+      "detail": "Container does not drop ALL capabilities.",
+      "evidence": {
+        "cap_drop": null
+      },
+      "remediation": {
+        "text": "Drop all capabilities and add back only individually required capabilities.",
+        "docker_run": "add --cap-drop ALL"
+      },
+      "references": [
+        "https://docs.docker.com/engine/security/#linux-kernel-capabilities"
+      ]
+    },
+    {
+      "id": "AMMIT-FS-001",
+      "name": "read_only_rootfs",
+      "severity": "LOW",
+      "status": "fail",
+      "title": "Read-only root filesystem",
+      "detail": "Root filesystem is writable.",
+      "evidence": {
+        "read_only": false
+      },
+      "remediation": {
+        "text": "Use a read-only root filesystem and explicit tmpfs mounts or volumes for required writes.",
+        "docker_run": "add --read-only"
+      },
+      "references": [
+        "https://docs.docker.com/engine/containers/run/#read-only"
+      ]
+    },
+    {
+      "id": "AMMIT-FS-002",
+      "name": "runtime_paths_unprotected",
+      "severity": "HIGH",
+      "status": "fail",
+      "title": "Runtime system paths unprotected",
+      "detail": "Runtime masked or read-only system paths are empty.",
+      "evidence": {
+        "masked_paths": null,
+        "readonly_paths": null
+      },
+      "remediation": {
+        "text": "Restore the runtime's default masked and read-only paths or use a compatible OCI runtime.",
+        "docker_run": "remove --security-opt systempaths=unconfined"
+      },
+      "references": [
+        "https://docs.docker.com/engine/containers/run/#security-configuration"
+      ]
+    },
+    {
+      "id": "AMMIT-IMG-002",
+      "name": "image_not_digest_pinned",
+      "severity": "LOW",
+      "status": "fail",
+      "title": "Image not digest-pinned",
+      "detail": "Image is not pinned by a sha256 digest.",
+      "evidence": {
+        "image": "",
+        "reference_pinned": false,
+        "repo_digests": 0
+      },
+      "remediation": {
+        "text": "Run an image reference pinned by sha256 digest."
+      },
+      "references": [
+        "https://docs.docker.com/reference/cli/docker/image/pull/#pull-an-image-by-digest"
+      ]
+    },
+    {
+      "id": "AMMIT-PRIV-001",
+      "name": "privileged_mode",
+      "severity": "CRITICAL",
+      "status": "pass",
+      "title": "Privileged mode",
+      "detail": "Not privileged.",
+      "remediation": {
+        "text": "Remove privileged mode and grant only the capabilities and devices the workload requires.",
+        "docker_run": "remove --privileged"
+      },
+      "references": [
+        "https://docs.docker.com/engine/containers/run/#runtime-privilege-and-linux-capabilities"
+      ]
+    },
+    {
+      "id": "AMMIT-RES-001",
+      "name": "no_pid_limit",
+      "severity": "MEDIUM",
+      "status": "fail",
+      "title": "No PID limit",
+      "detail": "No positive PID limit is configured.",
+      "evidence": {
+        "pids_limit": null
+      },
+      "remediation": {
+        "text": "Set a PID limit appropriate for the workload.",
+        "docker_run": "add --pids-limit \u003cn\u003e"
+      },
+      "references": [
+        "CIS Docker Benchmark 5.28"
+      ]
+    },
+    {
+      "id": "AMMIT-RES-003",
+      "name": "no_memory_limit",
+      "severity": "LOW",
+      "status": "fail",
+      "title": "No memory limit",
+      "detail": "No memory limit is configured.",
+      "evidence": {
+        "memory_limit": 0
+      },
+      "remediation": {
+        "text": "Set a memory limit based on measured workload needs.",
+        "docker_run": "add --memory \u003csize\u003e"
+      },
+      "references": [
+        "CIS Docker Benchmark 5.10"
+      ]
+    },
+    {
+      "id": "AMMIT-SECOPT-001",
+      "name": "no_new_privileges",
+      "severity": "LOW",
+      "status": "fail",
+      "title": "no-new-privileges",
+      "detail": "no-new-privileges is not enabled.",
+      "evidence": {
+        "no_new_privileges": false
+      },
+      "remediation": {
+        "text": "Enable no-new-privileges.",
+        "docker_run": "add --security-opt no-new-privileges"
+      },
+      "references": [
+        "https://docs.docker.com/engine/containers/run/#security-configuration"
+      ]
+    },
+    {
+      "id": "AMMIT-USER-001",
+      "name": "non_root_user",
+      "severity": "HIGH",
+      "status": "fail",
+      "title": "Runs as root",
+      "detail": "No non-root USER is set; a container escape can inherit root privileges.",
+      "evidence": {
+        "user": ""
+      },
+      "remediation": {
+        "text": "Set an unprivileged USER in the image or start the container with a non-root UID.",
+        "docker_run": "add --user \u003cuid\u003e:\u003cgid\u003e"
+      },
+      "references": [
+        "https://docs.docker.com/build/building/best-practices/#user"
+      ]
+    }
+  ],
+  "summary": {
+    "CRITICAL": 1,
+    "HIGH": 2,
+    "LOW": 5,
+    "MEDIUM": 1
+  },
+  "verdict": "WEIGHED",
+  "ruleset": "2026.12"
+}

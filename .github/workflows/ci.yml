@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go (build, vet, lint, test)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      - name: gofmt
+        run: |
+          out=$(gofmt -l .)
+          if [ -n "$out" ]; then
+            echo "files need gofmt:"; echo "$out"; exit 1
+          fi
+
+      - name: Build
+        run: CGO_ENABLED=0 go build -trimpath ./...
+
+      - name: Generated files are current
+        run: |
+          go generate ./...
+          git diff --exit-code -- schemas website/docs/checks website/docs/schemas.md website/static/schemas
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+
+      - name: Test
+        run: go test -race -coverprofile=coverage.out ./...
+
+      - name: Dogfood ammit SARIF
+        id: dogfood
+        if: github.event_name == 'push'
+        continue-on-error: true
+        run: |
+          if [ ! -S /var/run/docker.sock ]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          go build -trimpath -o .ci-ammit ./cmd/ammit
+          if ./.ci-ammit host --format sarif --no-color > ammit-dogfood.sarif; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            rm -f ammit-dogfood.sarif
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload dogfood SARIF
+        if: steps.dogfood.outputs.available == 'true'
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: ammit-dogfood.sarif
+
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    needs: go
+    strategy:
+      matrix:
+        target: [ammit, ammit-trivy]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build (no push)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          build-args: VERSION=${{ github.sha }}
+          target: ${{ matrix.target }}
+
+  docs:
+    name: Docs site builds
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Audit
+        run: npm audit --audit-level=high
+
+      - name: Build
+        run: npm run build

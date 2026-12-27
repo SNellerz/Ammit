@@ -1,0 +1,49 @@
+# ammit
+
+Install: go install github.com/SNellerz/Ammit/cmd/ammit@latest
+Repository: https://github.com/SNellerz/Ammit
+Docs: https://snellerz.github.io/Ammit/
+
+Use ammit non-interactively with --format json-compact. --format json also
+includes rendered text in the output field. A successful scan has ok=true even
+when --fail-on produces policy exit code 20.
+
+Discover commands and stable exit codes:
+  ammit --format json help
+
+Discover all security checks in deterministic ID order:
+  ammit rules --format json
+
+Explain one rule by stable ID or name:
+  ammit explain AMMIT-PRIV-001 --format json
+
+Scan a container or every container:
+  ammit scan api --format json-compact
+  ammit scan --all --format json-compact --fail-on HIGH
+
+MCP for local agents:
+  ammit mcp
+
+The MCP transport is newline-delimited JSON-RPC 2.0 on stdin/stdout; stdout is
+protocol-only and diagnostics use stderr. Read-only tools: list, get-config,
+scan-container, scan-all, scan-host, explain-rule, stats, recommend. Docker
+operations are GET-only. get-config applies Ammit environment-value masking.
+MCP resources expose the v1 JSON Schemas and documentation for every rule.
+
+Finding identity is the stable AMMIT-<AREA>-<NNN> id. Parse status separately
+from severity. Status is fail, pass, info, suppressed, or error. Severity is the
+rule's default impact: CRITICAL, HIGH, MEDIUM, LOW, or INFO.
+
+JSON Schema draft 2020-12:
+  https://raw.githubusercontent.com/SNellerz/Ammit/main/schemas/v1/envelope.schema.json
+  https://raw.githubusercontent.com/SNellerz/Ammit/main/schemas/v1/scan.schema.json
+  https://raw.githubusercontent.com/SNellerz/Ammit/main/schemas/v1/scan-all.schema.json
+  https://raw.githubusercontent.com/SNellerz/Ammit/main/schemas/v1/host.schema.json
+  https://raw.githubusercontent.com/SNellerz/Ammit/main/schemas/v1/rules.schema.json
+
+Primary exit codes: 0 success, 2 invalid input/policy, 3 unknown command,
+4 target required, 5 target not found, 6 target ambiguous, 10 invalid Docker
+host, 11 Docker connection, 12 Docker API, 20 policy failed, 130 interrupted.
+
+Example envelope fields:
+{"schema_version":"1","generated_at":"...","tool":"ammit","version":"...","ok":true,"command":"rules","data":{"ruleset":"2026.12","rules":[]}}
