@@ -1,0 +1,70 @@
+name: Bug report
+description: A crash, error, or wrong output that is not about a specific finding.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Remove secrets, hostnames, IP addresses, and private image names before you post.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Say what you expected and what ammit did instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the exact command.
+      placeholder: |
+        1. Start a container with ...
+        2. Run `ammit audit web --format json`
+        3. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output or error
+      render: text
+  - type: textarea
+    id: version
+    attributes:
+      label: ammit version
+      description: Paste the output of `ammit version --format json`.
+      render: json
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Source
+      options:
+        - Docker
+        - Podman
+        - Kubernetes
+        - containerd
+        - Compose
+        - OCI image
+        - Not related to a source
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, architecture, and runtime version.
+      placeholder: Ubuntu 24.04, amd64, Docker 29.1
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I removed secrets and private details.
+          required: true
+        - label: I searched existing issues.
+          required: true
