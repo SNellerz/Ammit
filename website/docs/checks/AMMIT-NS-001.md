@@ -25,4 +25,4 @@ Use a private PID namespace.
 
 ## References
 
-- [CIS Docker Benchmark 5.15](CIS Docker Benchmark 5.15)
+- CIS Docker Benchmark 1.7, 5.16

@@ -98,7 +98,7 @@
         "docker_run": "add --pids-limit \u003cn\u003e"
       },
       "references": [
-        "CIS Docker Benchmark 5.28"
+        "CIS Docker Benchmark 1.7, 5.29"
       ]
     },
     {
@@ -116,7 +116,7 @@
         "docker_run": "add --memory \u003csize\u003e"
       },
       "references": [
-        "CIS Docker Benchmark 5.10"
+        "CIS Docker Benchmark 1.7, 5.11"
       ]
     },
     {

@@ -23,4 +23,4 @@ Disable experimental features on production daemons.
 
 ## References
 
-- [CIS Docker Benchmark 2.17](CIS Docker Benchmark 2.17)
+- CIS Docker Benchmark 1.7, 2.18

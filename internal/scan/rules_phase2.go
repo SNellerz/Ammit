@@ -115,7 +115,7 @@ func init() {
 		Area: "RES", Severity: SeverityMedium,
 		Description: "Checks whether the container can create an unbounded number of processes.",
 		Rationale:   "Unlimited processes allow a compromised or faulty workload to exhaust host PID capacity.",
-		References:  []string{"CIS Docker Benchmark 5.28"},
+		References:  []string{"CIS Docker Benchmark 1.7, 5.29"},
 		Remediation: Remediation{Text: "Set a PID limit appropriate for the workload.", DockerRun: "add --pids-limit <n>"},
 		Evaluate: func(t *Target, r *Rule) []Finding {
 			if t == nil || t.Inspection == nil {
@@ -150,7 +150,7 @@ func init() {
 		Area: "RES", Severity: SeverityLow,
 		Description: "Checks whether the container has a finite memory limit.",
 		Rationale:   "An unlimited container can consume host memory and trigger broader service degradation.",
-		References:  []string{"CIS Docker Benchmark 5.10"},
+		References:  []string{"CIS Docker Benchmark 1.7, 5.11"},
 		Remediation: Remediation{Text: "Set a memory limit based on measured workload needs.", DockerRun: "add --memory <size>"},
 		Evaluate: func(t *Target, r *Rule) []Finding {
 			if t == nil || t.Inspection == nil {
@@ -208,7 +208,7 @@ func init() {
 		Area: "LOG", Severity: SeverityLow,
 		Description: "Checks for Docker's logging driver being explicitly disabled.",
 		Rationale:   "Discarded logs remove audit trails and make incident response substantially harder.",
-		References:  []string{"CIS Docker Benchmark 5.26"},
+		References:  []string{"https://docs.docker.com/engine/logging/configure/"},
 		Remediation: Remediation{Text: "Select a logging driver that stores or forwards container logs.", DockerRun: "replace --log-driver=none"},
 		Evaluate: func(t *Target, r *Rule) []Finding {
 			if t == nil || t.Inspection == nil || !strings.EqualFold(t.Inspection.HostConfig.LogConfig.Type, "none") {
@@ -359,7 +359,7 @@ func init() {
 		Area: "NET", Severity: SeverityLow,
 		Description: "Checks whether Docker publishes every image-declared port.",
 		Rationale:   "Publishing all ports can unintentionally expose internal or administrative services.",
-		References:  []string{"CIS Docker Benchmark 5.13"},
+		References:  []string{"CIS Docker Benchmark 1.7, 5.9"},
 		Remediation: Remediation{Text: "Publish only required ports and bind them explicitly.", DockerRun: "remove --publish-all"},
 		Evaluate: func(t *Target, r *Rule) []Finding {
 			if t == nil || t.Inspection == nil || !t.Inspection.HostConfig.PublishAllPorts {
@@ -432,7 +432,7 @@ func registerHostRules() {
 		Area: "HOST", Severity: SeverityHigh,
 		Description: "Checks whether the Docker daemon runs in rootless mode.",
 		Rationale:   "Rootless mode limits daemon and container impact if an engine isolation flaw is exploited.",
-		References:  []string{"CIS Docker Benchmark 1.2.14", "https://docs.docker.com/engine/security/rootless/"},
+		References:  []string{"CIS Docker Benchmark 1.7, 2.1", "https://docs.docker.com/engine/security/rootless/"},
 		Remediation: Remediation{Text: "Run Docker Engine in rootless mode where operationally supported."},
 		Evaluate: hostPostureRule(func(info *docker.Info) (bool, map[string]any) {
 			return hasSecurityOption(info, "rootless"), map[string]any{"rootless": hasSecurityOption(info, "rootless")}
@@ -443,7 +443,7 @@ func registerHostRules() {
 		Area: "HOST", Severity: SeverityHigh,
 		Description: "Checks daemon support for user namespace remapping.",
 		Rationale:   "User namespace remapping maps container root to an unprivileged daemon-host UID.",
-		References:  []string{"CIS Docker Benchmark 2.9"},
+		References:  []string{"CIS Docker Benchmark 1.7, 2.9"},
 		Remediation: Remediation{Text: "Enable daemon-wide userns-remap for containers that do not explicitly override it."},
 		Evaluate: hostPostureRule(func(info *docker.Info) (bool, map[string]any) {
 			enabled := hasSecurityOption(info, "userns")
@@ -455,7 +455,7 @@ func registerHostRules() {
 		Area: "HOST", Severity: SeverityMedium,
 		Description: "Checks whether daemon live restore is enabled.",
 		Rationale:   "Live restore limits disruption during daemon upgrades or restarts.",
-		References:  []string{"CIS Docker Benchmark 2.13"},
+		References:  []string{"CIS Docker Benchmark 1.7, 2.15"},
 		Remediation: Remediation{Text: "Enable live-restore in the daemon configuration when compatible with orchestration."},
 		Evaluate: hostPostureRule(func(info *docker.Info) (bool, map[string]any) {
 			return info.LiveRestoreEnabled, map[string]any{"live_restore": info.LiveRestoreEnabled}
@@ -466,7 +466,7 @@ func registerHostRules() {
 		Area: "HOST", Severity: SeverityHigh,
 		Description: "Checks whether Docker reports a default seccomp profile.",
 		Rationale:   "Docker's default seccomp profile blocks dangerous system calls unavailable to isolated applications.",
-		References:  []string{"CIS Docker Benchmark 2.14"},
+		References:  []string{"CIS Docker Benchmark 1.7, 5.22"},
 		Remediation: Remediation{Text: "Run on a kernel with seccomp and enable Docker's default seccomp profile."},
 		Evaluate: hostPostureRule(func(info *docker.Info) (bool, map[string]any) {
 			return hasSecurityOption(info, "seccomp"), map[string]any{"seccomp": hasSecurityOption(info, "seccomp")}
@@ -488,7 +488,7 @@ func registerHostRules() {
 		Area: "HOST", Severity: SeverityMedium,
 		Description: "Checks for experimental Docker daemon features.",
 		Rationale:   "Experimental features have a larger compatibility and security regression surface in production.",
-		References:  []string{"CIS Docker Benchmark 2.17"},
+		References:  []string{"CIS Docker Benchmark 1.7, 2.18"},
 		Remediation: Remediation{Text: "Disable experimental features on production daemons."},
 		Evaluate: func(t *Target, r *Rule) []Finding {
 			if t == nil || t.Inspection != nil || t.Info == nil || !t.Info.ExperimentalBuild {
@@ -502,7 +502,7 @@ func registerHostRules() {
 		Area: "HOST", Severity: SeverityMedium,
 		Description: "Checks daemon registry configuration for insecure registry CIDRs.",
 		Rationale:   "Insecure registries can permit unauthenticated image transport and malicious image substitution.",
-		References:  []string{"CIS Docker Benchmark 2.8"},
+		References:  []string{"CIS Docker Benchmark 1.7, 2.5"},
 		Remediation: Remediation{Text: "Remove insecure registries and use registries with verified TLS certificates."},
 		Evaluate: func(t *Target, r *Rule) []Finding {
 			if t == nil || t.Inspection != nil || t.Info == nil || len(t.Info.RegistryConfig.InsecureRegistryCIDRs) == 0 {
@@ -518,7 +518,7 @@ func registerHostRules() {
 		Area: "HOST", Severity: SeverityLow,
 		Description: "Reports when daemon Swarm mode is active.",
 		Rationale:   "Swarm managers expand daemon privileges and attack surface; activation should be intentional.",
-		References:  []string{"CIS Docker Benchmark 6.3"},
+		References:  []string{"CIS Docker Benchmark 1.7, 5.1"},
 		Remediation: Remediation{Text: "Leave Swarm mode if orchestration is not required and the node is not a manager."},
 		Evaluate: func(t *Target, r *Rule) []Finding {
 			if t == nil || t.Inspection != nil || t.Info == nil || t.Info.Swarm.LocalNodeState != "active" {

@@ -4,42 +4,330 @@
 
 Mappings identify related controls and include review confidence. They do not claim certification.
 
+## NIST CSF 2.0 to SP 800-53
+
+Each finding is evidence relevant to an outcome. A failure points to a gap, a pass supports the outcome for one workload only, and `unknown` means that there was no evidence. CSF outcomes that no container setting can show are not listed. The outcome and control links follow NIST's CSF 2.0 to SP 800-53 Rev. 5.2.0 reference, with one addition: Ammit lists IA-5(7) with PR.AA-01, where NIST lists only its base control IA-5. The choice of outcomes and controls for each rule is Ammit's judgement.
+
+| CSF 2.0 | Outcome | SP 800-53 | Rules |
+|---|---|---|---|
+| ID.RA-09 | The authenticity and integrity of hardware and software are assessed prior to acquisition and use | SI-7 | `AMMIT-CMD-003`, `AMMIT-HOST-007`, `AMMIT-IMG-001`, `AMMIT-IMG-002` |
+| PR.AA-01 | Identities and credentials for authorized users, services, and hardware are managed by the organization | IA-5, IA-5(7) | `AMMIT-CMD-001`, `AMMIT-ENV-001`, `AMMIT-ENV-002`, `AMMIT-ENV-003`, `AMMIT-K8S-001`, `AMMIT-MOUNT-011` |
+| PR.AA-03 | Users, services, and hardware are authenticated | IA-9 | `AMMIT-CMD-002`, `AMMIT-ENV-005`, `AMMIT-ENV-006`, `AMMIT-HOST-009` |
+| PR.AA-05 | Access permissions, entitlements, and authorizations are defined in a policy, managed, enforced, and reviewed, and incorporate the principles of least privilege and separation of duties | AC-3, AC-6 | `AMMIT-CAP-001`, `AMMIT-CAP-002`, `AMMIT-CAP-003`, `AMMIT-CAP-004`, `AMMIT-DEV-001`, `AMMIT-DEV-002`, `AMMIT-DEV-003`, `AMMIT-DEV-004`, `AMMIT-DEV-005`, `AMMIT-FS-002`, `AMMIT-HOST-001`, `AMMIT-HOST-002`, `AMMIT-K8S-001`, `AMMIT-K8S-002`, `AMMIT-K8S-005`, `AMMIT-K8S-006`, `AMMIT-K8S-007`, `AMMIT-MOUNT-001`, `AMMIT-MOUNT-011`, `AMMIT-NS-005`, `AMMIT-PRIV-001`, `AMMIT-PRIV-002`, `AMMIT-SECOPT-001`, `AMMIT-SECOPT-003`, `AMMIT-SECOPT-004`, `AMMIT-SECOPT-005`, `AMMIT-SECOPT-007`, `AMMIT-SECOPT-008`, `AMMIT-USER-001`, `AMMIT-USER-002` |
+| PR.DS-02 | The confidentiality, integrity, and availability of data-in-transit are protected | SC-7, SC-8, SI-7 | `AMMIT-ENV-004`, `AMMIT-ENV-005`, `AMMIT-HOST-007`, `AMMIT-HOST-009` |
+| PR.DS-10 | The confidentiality, integrity, and availability of data-in-use are protected | SC-4, SC-39 | `AMMIT-HOST-004`, `AMMIT-K8S-003`, `AMMIT-K8S-004`, `AMMIT-NS-001`, `AMMIT-NS-002`, `AMMIT-NS-007`, `AMMIT-NS-008`, `AMMIT-SECOPT-002` |
+| PR.IR-01 | Networks and environments are protected from unauthorized logical access and usage | AC-4, SC-7 | `AMMIT-HOST-009`, `AMMIT-NET-001`, `AMMIT-NET-002`, `AMMIT-NET-003`, `AMMIT-NET-004`, `AMMIT-NET-005`, `AMMIT-NET-006` |
+| PR.IR-03 | Mechanisms are implemented to achieve resilience requirements in normal and adverse situations | SC-6 | `AMMIT-HOST-010`, `AMMIT-RES-001`, `AMMIT-RES-002`, `AMMIT-RES-003`, `AMMIT-RES-004`, `AMMIT-RES-005` |
+| PR.PS-01 | Configuration management practices are established and applied | CM-2, CM-6, CM-7 | `AMMIT-CAP-001`, `AMMIT-CAP-002`, `AMMIT-CAP-003`, `AMMIT-CAP-004`, `AMMIT-CMD-002`, `AMMIT-DEV-001`, `AMMIT-DEV-002`, `AMMIT-DEV-003`, `AMMIT-DEV-004`, `AMMIT-DEV-005`, `AMMIT-ENV-006`, `AMMIT-FS-001`, `AMMIT-FS-002`, `AMMIT-HOST-001`, `AMMIT-HOST-002`, `AMMIT-HOST-003`, `AMMIT-HOST-004`, `AMMIT-HOST-005`, `AMMIT-HOST-006`, `AMMIT-HOST-008`, `AMMIT-IMG-001`, `AMMIT-K8S-002`, `AMMIT-K8S-003`, `AMMIT-K8S-004`, `AMMIT-K8S-006`, `AMMIT-K8S-007`, `AMMIT-K8S-008`, `AMMIT-K8S-009`, `AMMIT-MOUNT-010`, `AMMIT-NET-001`, `AMMIT-NET-002`, `AMMIT-NET-003`, `AMMIT-NET-006`, `AMMIT-NS-001`, `AMMIT-NS-002`, `AMMIT-NS-003`, `AMMIT-NS-005`, `AMMIT-NS-006`, `AMMIT-NS-007`, `AMMIT-NS-008`, `AMMIT-PRIV-001`, `AMMIT-PRIV-002`, `AMMIT-RT-001`, `AMMIT-SECOPT-001`, `AMMIT-SECOPT-002`, `AMMIT-SECOPT-003`, `AMMIT-SECOPT-004`, `AMMIT-SECOPT-005`, `AMMIT-SECOPT-006`, `AMMIT-SECOPT-007`, `AMMIT-SECOPT-008` |
+| PR.PS-02 | Software is maintained, replaced, and removed commensurate with risk | SI-2 | `AMMIT-IMG-003` |
+| PR.PS-04 | Log records are generated and made available for continuous monitoring | AU-12 | `AMMIT-LOG-001` |
+| PR.PS-05 | Installation and execution of unauthorized software are prevented | CM-7(2) | `AMMIT-CMD-003`, `AMMIT-FS-001` |
+
+## All mappings
+
 | Rule | Standard | Version | Control | Confidence |
 |---|---|---|---|---|
-| `AMMIT-CAP-001` | CIS Docker Benchmark | 1.7 | 5.3 | `medium` |
-| `AMMIT-CAP-002` | CIS Docker Benchmark | 1.7 | 5.3 | `medium` |
-| `AMMIT-CAP-003` | CIS Docker Benchmark | 1.7 | 5.3 | `medium` |
-| `AMMIT-CAP-004` | CIS Docker Benchmark | 1.7 | 5.3 | `medium` |
-| `AMMIT-DEV-001` | CIS Docker Benchmark | 1.7 | 5.6 | `medium` |
-| `AMMIT-DEV-002` | CIS Docker Benchmark | 1.7 | 5.6 | `medium` |
-| `AMMIT-DEV-003` | CIS Docker Benchmark | 1.7 | 5.6 | `medium` |
-| `AMMIT-DEV-004` | CIS Docker Benchmark | 1.7 | 5.6 | `medium` |
-| `AMMIT-ENV-001` | OWASP Container Security Cheat Sheet | current | Secrets management | `medium` |
+| `AMMIT-CAP-001` | CIS Docker Benchmark | 1.7 | 5.4 | `medium` |
+| `AMMIT-CAP-001` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-CAP-001` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-CAP-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-CAP-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-CAP-002` | CIS Docker Benchmark | 1.7 | 5.4 | `medium` |
+| `AMMIT-CAP-002` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-CAP-002` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-CAP-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-CAP-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-CAP-003` | CIS Docker Benchmark | 1.7 | 5.4 | `medium` |
+| `AMMIT-CAP-003` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-CAP-003` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-CAP-003` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-CAP-003` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-CAP-004` | CIS Docker Benchmark | 1.7 | 5.4 | `medium` |
+| `AMMIT-CAP-004` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-CAP-004` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-CAP-004` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-CAP-004` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-CMD-001` | NIST CSF | 2.0 | PR.AA-01 | `medium` |
+| `AMMIT-CMD-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | IA-5(7) | `medium` |
+| `AMMIT-CMD-002` | NIST CSF | 2.0 | PR.AA-03 | `medium` |
+| `AMMIT-CMD-002` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-CMD-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-CMD-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | IA-9 | `medium` |
+| `AMMIT-CMD-003` | NIST CSF | 2.0 | ID.RA-09 | `medium` |
+| `AMMIT-CMD-003` | NIST CSF | 2.0 | PR.PS-05 | `medium` |
+| `AMMIT-CMD-003` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7(2) | `medium` |
+| `AMMIT-CMD-003` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SI-7 | `medium` |
+| `AMMIT-DEV-001` | CIS Docker Benchmark | 1.7 | 5.18 | `medium` |
+| `AMMIT-DEV-001` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-DEV-001` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-DEV-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-DEV-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-DEV-002` | CIS Docker Benchmark | 1.7 | 5.18 | `medium` |
+| `AMMIT-DEV-002` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-DEV-002` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-DEV-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-DEV-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-DEV-003` | CIS Docker Benchmark | 1.7 | 5.18 | `medium` |
+| `AMMIT-DEV-003` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-DEV-003` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-DEV-003` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-DEV-003` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-DEV-004` | CIS Docker Benchmark | 1.7 | 5.18 | `medium` |
+| `AMMIT-DEV-004` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-DEV-004` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-DEV-004` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-DEV-004` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-DEV-005` | CIS Docker Benchmark | 1.7 | 5.18 | `medium` |
+| `AMMIT-DEV-005` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-DEV-005` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-DEV-005` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-DEV-005` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-ENV-001` | NIST CSF | 2.0 | PR.AA-01 | `medium` |
+| `AMMIT-ENV-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | IA-5(7) | `medium` |
+| `AMMIT-ENV-001` | OWASP Docker Security Cheat Sheet | current | Rule 12 | `medium` |
+| `AMMIT-ENV-002` | NIST CSF | 2.0 | PR.AA-01 | `medium` |
+| `AMMIT-ENV-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | IA-5(7) | `medium` |
+| `AMMIT-ENV-003` | NIST CSF | 2.0 | PR.AA-01 | `medium` |
+| `AMMIT-ENV-003` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | IA-5 | `medium` |
 | `AMMIT-ENV-003` | OWASP Kubernetes Security Cheat Sheet | current | Secrets management | `medium` |
-| `AMMIT-FS-001` | CIS Docker Benchmark | 1.7 | 5.12 | `medium` |
-| `AMMIT-FS-002` | CIS Docker Benchmark | 1.7 | 5.12 | `medium` |
-| `AMMIT-IMG-001` | SLSA Supply Chain | 1.0 | Build provenance and immutable inputs | `medium` |
-| `AMMIT-IMG-002` | SLSA Supply Chain | 1.0 | Build provenance and immutable inputs | `medium` |
-| `AMMIT-IMG-003` | SLSA Supply Chain | 1.0 | Build provenance and immutable inputs | `medium` |
+| `AMMIT-ENV-004` | NIST CSF | 2.0 | PR.DS-02 | `medium` |
+| `AMMIT-ENV-004` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-8 | `medium` |
+| `AMMIT-ENV-005` | NIST CSF | 2.0 | PR.AA-03 | `medium` |
+| `AMMIT-ENV-005` | NIST CSF | 2.0 | PR.DS-02 | `medium` |
+| `AMMIT-ENV-005` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | IA-9 | `medium` |
+| `AMMIT-ENV-005` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-8 | `medium` |
+| `AMMIT-ENV-006` | NIST CSF | 2.0 | PR.AA-03 | `medium` |
+| `AMMIT-ENV-006` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-ENV-006` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-ENV-006` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | IA-9 | `medium` |
+| `AMMIT-FS-001` | CIS Docker Benchmark | 1.7 | 5.13 | `medium` |
+| `AMMIT-FS-001` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-FS-001` | NIST CSF | 2.0 | PR.PS-05 | `medium` |
+| `AMMIT-FS-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-FS-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7(2) | `medium` |
+| `AMMIT-FS-002` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-FS-002` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-FS-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-3 | `medium` |
+| `AMMIT-FS-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-HOST-001` | CIS Docker Benchmark | 1.7 | 2.1 | `medium` |
+| `AMMIT-HOST-001` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-HOST-001` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-HOST-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-HOST-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-HOST-002` | CIS Docker Benchmark | 1.7 | 2.9 | `medium` |
+| `AMMIT-HOST-002` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-HOST-002` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-HOST-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-HOST-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-HOST-003` | CIS Docker Benchmark | 1.7 | 2.15 | `medium` |
+| `AMMIT-HOST-003` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-HOST-003` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-HOST-004` | CIS Docker Benchmark | 1.7 | 5.22 | `medium` |
+| `AMMIT-HOST-004` | NIST CSF | 2.0 | PR.DS-10 | `medium` |
+| `AMMIT-HOST-004` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-HOST-004` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-HOST-004` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-39 | `medium` |
+| `AMMIT-HOST-005` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-HOST-005` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-HOST-006` | CIS Docker Benchmark | 1.7 | 2.18 | `medium` |
+| `AMMIT-HOST-006` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-HOST-006` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-HOST-007` | CIS Docker Benchmark | 1.7 | 2.5 | `medium` |
+| `AMMIT-HOST-007` | NIST CSF | 2.0 | ID.RA-09 | `medium` |
+| `AMMIT-HOST-007` | NIST CSF | 2.0 | PR.DS-02 | `medium` |
+| `AMMIT-HOST-007` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-8 | `medium` |
+| `AMMIT-HOST-007` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SI-7 | `medium` |
+| `AMMIT-HOST-008` | CIS Docker Benchmark | 1.7 | 5.1 | `medium` |
+| `AMMIT-HOST-008` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-HOST-008` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-HOST-009` | CIS Docker Benchmark | 1.7 | 2.7 | `medium` |
+| `AMMIT-HOST-009` | NIST CSF | 2.0 | PR.AA-03 | `medium` |
+| `AMMIT-HOST-009` | NIST CSF | 2.0 | PR.DS-02 | `medium` |
+| `AMMIT-HOST-009` | NIST CSF | 2.0 | PR.IR-01 | `medium` |
+| `AMMIT-HOST-009` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | IA-9 | `medium` |
+| `AMMIT-HOST-009` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-7 | `medium` |
+| `AMMIT-HOST-009` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-8 | `medium` |
+| `AMMIT-HOST-010` | NIST CSF | 2.0 | PR.IR-03 | `medium` |
+| `AMMIT-HOST-010` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-6 | `medium` |
+| `AMMIT-IMG-001` | NIST CSF | 2.0 | ID.RA-09 | `medium` |
+| `AMMIT-IMG-001` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-IMG-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-2 | `medium` |
+| `AMMIT-IMG-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SI-7 | `medium` |
+| `AMMIT-IMG-001` | SLSA Supply Chain | 1.0 | Dependency threats | `medium` |
+| `AMMIT-IMG-002` | NIST CSF | 2.0 | ID.RA-09 | `medium` |
+| `AMMIT-IMG-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SI-7 | `medium` |
+| `AMMIT-IMG-002` | SLSA Supply Chain | 1.0 | Dependency threats | `medium` |
+| `AMMIT-IMG-003` | CIS Docker Benchmark | 1.7 | 4.4 | `medium` |
+| `AMMIT-IMG-003` | NIST CSF | 2.0 | PR.PS-02 | `medium` |
+| `AMMIT-IMG-003` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SI-2 | `medium` |
+| `AMMIT-K8S-001` | NIST CSF | 2.0 | PR.AA-01 | `medium` |
+| `AMMIT-K8S-001` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-K8S-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-K8S-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | IA-5 | `medium` |
 | `AMMIT-K8S-001` | OWASP Kubernetes Security Cheat Sheet | current | Service account tokens | `medium` |
+| `AMMIT-K8S-002` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-K8S-002` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-K8S-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-K8S-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
 | `AMMIT-K8S-003` | Kubernetes Pod Security Standards | restricted | Seccomp | `medium` |
+| `AMMIT-K8S-003` | NIST CSF | 2.0 | PR.DS-10 | `medium` |
+| `AMMIT-K8S-003` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-K8S-003` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-K8S-003` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-39 | `medium` |
+| `AMMIT-K8S-004` | NIST CSF | 2.0 | PR.DS-10 | `medium` |
+| `AMMIT-K8S-004` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-K8S-004` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-K8S-004` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-39 | `medium` |
 | `AMMIT-K8S-005` | Kubernetes Pod Security Standards | baseline | HostPath Volumes | `medium` |
+| `AMMIT-K8S-005` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-K8S-005` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-3 | `medium` |
+| `AMMIT-K8S-005` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
 | `AMMIT-K8S-006` | Kubernetes Pod Security Standards | baseline | HostProcess | `medium` |
+| `AMMIT-K8S-006` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-K8S-006` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-K8S-006` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-K8S-006` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
 | `AMMIT-K8S-007` | Kubernetes Pod Security Standards | baseline | Privileged Containers | `medium` |
-| `AMMIT-MOUNT-001` | CIS Docker Benchmark | 1.7 | 5.5 | `medium` |
-| `AMMIT-MOUNT-010` | CIS Docker Benchmark | 1.7 | 5.5 | `medium` |
-| `AMMIT-NET-001` | CIS Docker Benchmark | 1.7 | 5.9 | `medium` |
-| `AMMIT-NET-002` | CIS Docker Benchmark | 1.7 | 5.13 | `medium` |
-| `AMMIT-NET-003` | CIS Docker Benchmark | 1.7 | 5.13 | `medium` |
-| `AMMIT-PRIV-001` | CIS Docker Benchmark | 1.7 | 5.4 | `medium` |
+| `AMMIT-K8S-007` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-K8S-007` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-K8S-007` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-K8S-007` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-K8S-008` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-K8S-008` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-K8S-009` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-K8S-009` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-LOG-001` | NIST CSF | 2.0 | PR.PS-04 | `medium` |
+| `AMMIT-LOG-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AU-12 | `medium` |
+| `AMMIT-MOUNT-001` | CIS Docker Benchmark | 1.7 | 5.32 | `medium` |
+| `AMMIT-MOUNT-001` | CIS Docker Benchmark | 1.7 | 5.6 | `medium` |
+| `AMMIT-MOUNT-001` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-MOUNT-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-3 | `medium` |
+| `AMMIT-MOUNT-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-MOUNT-010` | CIS Docker Benchmark | 1.7 | 5.20 | `medium` |
+| `AMMIT-MOUNT-010` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-MOUNT-010` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-MOUNT-010` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-MOUNT-011` | NIST CSF | 2.0 | PR.AA-01 | `medium` |
+| `AMMIT-MOUNT-011` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-MOUNT-011` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-MOUNT-011` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | IA-5 | `medium` |
+| `AMMIT-NET-001` | CIS Docker Benchmark | 1.7 | 5.10 | `medium` |
+| `AMMIT-NET-001` | NIST CSF | 2.0 | PR.IR-01 | `medium` |
+| `AMMIT-NET-001` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-NET-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-NET-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-7 | `medium` |
+| `AMMIT-NET-002` | CIS Docker Benchmark | 1.7 | 5.14 | `medium` |
+| `AMMIT-NET-002` | NIST CSF | 2.0 | PR.IR-01 | `medium` |
+| `AMMIT-NET-002` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-NET-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-NET-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-7 | `medium` |
+| `AMMIT-NET-003` | CIS Docker Benchmark | 1.7 | 5.9 | `medium` |
+| `AMMIT-NET-003` | NIST CSF | 2.0 | PR.IR-01 | `medium` |
+| `AMMIT-NET-003` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-NET-003` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-NET-003` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-7 | `medium` |
+| `AMMIT-NET-004` | NIST CSF | 2.0 | PR.IR-01 | `medium` |
+| `AMMIT-NET-004` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-4 | `medium` |
+| `AMMIT-NET-004` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-7 | `medium` |
+| `AMMIT-NET-005` | CIS Docker Benchmark | 1.7 | 5.30 | `medium` |
+| `AMMIT-NET-005` | NIST CSF | 2.0 | PR.IR-01 | `medium` |
+| `AMMIT-NET-005` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-4 | `medium` |
+| `AMMIT-NET-005` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-7 | `medium` |
+| `AMMIT-NET-006` | NIST CSF | 2.0 | PR.IR-01 | `medium` |
+| `AMMIT-NET-006` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-NET-006` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-NET-006` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-7 | `medium` |
+| `AMMIT-NS-001` | CIS Docker Benchmark | 1.7 | 5.16 | `medium` |
+| `AMMIT-NS-001` | NIST CSF | 2.0 | PR.DS-10 | `medium` |
+| `AMMIT-NS-001` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-NS-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-NS-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-39 | `medium` |
+| `AMMIT-NS-002` | CIS Docker Benchmark | 1.7 | 5.17 | `medium` |
+| `AMMIT-NS-002` | NIST CSF | 2.0 | PR.DS-10 | `medium` |
+| `AMMIT-NS-002` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-NS-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-NS-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-4 | `medium` |
+| `AMMIT-NS-003` | CIS Docker Benchmark | 1.7 | 5.21 | `medium` |
+| `AMMIT-NS-003` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-NS-003` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-NS-005` | CIS Docker Benchmark | 1.7 | 5.31 | `medium` |
+| `AMMIT-NS-005` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-NS-005` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-NS-005` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-NS-005` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-NS-006` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-NS-006` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-NS-007` | NIST CSF | 2.0 | PR.DS-10 | `medium` |
+| `AMMIT-NS-007` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-NS-007` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-NS-007` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-39 | `medium` |
+| `AMMIT-NS-008` | NIST CSF | 2.0 | PR.DS-10 | `medium` |
+| `AMMIT-NS-008` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-NS-008` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-NS-008` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-4 | `medium` |
+| `AMMIT-PRIV-001` | CIS Docker Benchmark | 1.7 | 5.5 | `medium` |
+| `AMMIT-PRIV-001` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-PRIV-001` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-PRIV-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-PRIV-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
 | `AMMIT-PRIV-001` | NSA/CISA Kubernetes Hardening Guidance | 1.2 | Non-privileged containers | `medium` |
-| `AMMIT-RES-001` | CIS Docker Benchmark | 1.7 | 5.10 | `medium` |
-| `AMMIT-RES-002` | CIS Docker Benchmark | 1.7 | 5.10 | `medium` |
-| `AMMIT-RES-003` | CIS Docker Benchmark | 1.7 | 5.10 | `medium` |
-| `AMMIT-SECOPT-001` | CIS Docker Benchmark | 1.7 | 5.2 | `medium` |
-| `AMMIT-SECOPT-002` | CIS Docker Benchmark | 1.7 | 5.2 | `medium` |
+| `AMMIT-PRIV-002` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-PRIV-002` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-PRIV-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-PRIV-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-RES-001` | CIS Docker Benchmark | 1.7 | 5.29 | `medium` |
+| `AMMIT-RES-001` | NIST CSF | 2.0 | PR.IR-03 | `medium` |
+| `AMMIT-RES-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-6 | `medium` |
+| `AMMIT-RES-002` | NIST CSF | 2.0 | PR.IR-03 | `medium` |
+| `AMMIT-RES-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-6 | `medium` |
+| `AMMIT-RES-003` | CIS Docker Benchmark | 1.7 | 5.11 | `medium` |
+| `AMMIT-RES-003` | NIST CSF | 2.0 | PR.IR-03 | `medium` |
+| `AMMIT-RES-003` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-6 | `medium` |
+| `AMMIT-RES-004` | CIS Docker Benchmark | 1.7 | 5.12 | `medium` |
+| `AMMIT-RES-004` | NIST CSF | 2.0 | PR.IR-03 | `medium` |
+| `AMMIT-RES-004` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-6 | `medium` |
+| `AMMIT-RES-005` | NIST CSF | 2.0 | PR.IR-03 | `medium` |
+| `AMMIT-RES-005` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-6 | `medium` |
+| `AMMIT-RT-001` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-RT-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-SECOPT-001` | CIS Docker Benchmark | 1.7 | 5.26 | `medium` |
+| `AMMIT-SECOPT-001` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-SECOPT-001` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-SECOPT-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-SECOPT-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-SECOPT-002` | CIS Docker Benchmark | 1.7 | 5.22 | `medium` |
+| `AMMIT-SECOPT-002` | NIST CSF | 2.0 | PR.DS-10 | `medium` |
+| `AMMIT-SECOPT-002` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-SECOPT-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-7 | `medium` |
+| `AMMIT-SECOPT-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | SC-39 | `medium` |
 | `AMMIT-SECOPT-003` | CIS Docker Benchmark | 1.7 | 5.2 | `medium` |
-| `AMMIT-SECOPT-004` | CIS Docker Benchmark | 1.7 | 5.2 | `medium` |
-| `AMMIT-SECOPT-005` | CIS Docker Benchmark | 1.7 | 5.2 | `medium` |
+| `AMMIT-SECOPT-003` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-SECOPT-003` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-SECOPT-003` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-3 | `medium` |
+| `AMMIT-SECOPT-003` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-SECOPT-004` | CIS Docker Benchmark | 1.7 | 5.3 | `medium` |
+| `AMMIT-SECOPT-004` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-SECOPT-004` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-SECOPT-004` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-3 | `medium` |
+| `AMMIT-SECOPT-004` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-SECOPT-005` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-SECOPT-005` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-SECOPT-005` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-3 | `medium` |
+| `AMMIT-SECOPT-005` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-SECOPT-006` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-SECOPT-006` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-SECOPT-007` | CIS Docker Benchmark | 1.7 | 5.2 | `medium` |
+| `AMMIT-SECOPT-007` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-SECOPT-007` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-SECOPT-007` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-3 | `medium` |
+| `AMMIT-SECOPT-007` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
+| `AMMIT-SECOPT-008` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-SECOPT-008` | NIST CSF | 2.0 | PR.PS-01 | `medium` |
+| `AMMIT-SECOPT-008` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
+| `AMMIT-SECOPT-008` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | CM-6 | `medium` |
 | `AMMIT-USER-001` | CIS Docker Benchmark | 1.7 | 4.1 | `medium` |
+| `AMMIT-USER-001` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-USER-001` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |
 | `AMMIT-USER-001` | NSA/CISA Kubernetes Hardening Guidance | 1.2 | runAsNonRoot | `medium` |
+| `AMMIT-USER-002` | NIST CSF | 2.0 | PR.AA-05 | `medium` |
+| `AMMIT-USER-002` | NIST SP 800-53 | Rev. 5, Release 5.2.0 | AC-6 | `medium` |

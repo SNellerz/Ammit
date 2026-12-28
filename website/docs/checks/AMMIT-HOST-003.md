@@ -23,4 +23,4 @@ Enable live-restore in the daemon configuration when compatible with orchestrati
 
 ## References
 
-- [CIS Docker Benchmark 2.13](CIS Docker Benchmark 2.13)
+- CIS Docker Benchmark 1.7, 2.15

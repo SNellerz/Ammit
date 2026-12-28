@@ -25,4 +25,4 @@ Use a private Docker network instead of host networking.
 
 ## References
 
-- [CIS Docker Benchmark 5.9](CIS Docker Benchmark 5.9)
+- CIS Docker Benchmark 1.7, 5.10

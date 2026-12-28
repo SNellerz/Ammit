@@ -48,6 +48,36 @@ func TestApplicableRulesDeclareInputs(t *testing.T) {
 	}
 }
 
+func TestEveryRuleMapsToNIST(t *testing.T) {
+	for _, rule := range Rules() {
+		found := map[string]bool{}
+		for _, mapping := range rule.Standards {
+			found[mapping.Standard] = true
+		}
+		if !found["NIST CSF"] || !found["NIST SP 800-53"] {
+			t.Errorf("%s has no NIST CSF or SP 800-53 mapping", rule.ID)
+		}
+	}
+}
+
+// A citation in a rule and its standards mapping must name the same item.
+func TestCISReferencesMatchMappings(t *testing.T) {
+	const prefix = "CIS Docker Benchmark"
+	for _, rule := range Rules() {
+		mapped := map[string]bool{}
+		for _, mapping := range rule.Standards {
+			if mapping.Standard == prefix {
+				mapped[prefix+" "+mapping.Version+", "+mapping.Control] = true
+			}
+		}
+		for _, reference := range rule.References {
+			if strings.HasPrefix(reference, prefix) && !mapped[reference] {
+				t.Errorf("%s cites %q, which is not among its mappings", rule.ID, reference)
+			}
+		}
+	}
+}
+
 func TestRuleStandardsMappingsAreValid(t *testing.T) {
 	for _, rule := range Rules() {
 		if err := standards.Validate(rule.Standards); err != nil {

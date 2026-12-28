@@ -20,6 +20,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Fourteen more rules: `CMD-002`, `CMD-003`, `ENV-004` to `ENV-006`,
   `HOST-010`, `K8S-007` to `K8S-009`, `MOUNT-011`, `NS-008`, `PRIV-002`,
   `RES-005`, and `SECOPT-008`.
+- NIST CSF 2.0 and SP 800-53 mappings for every rule, with a table that links
+  outcomes, controls, and rules in the standards documentation.
 - Conformance cases for daemon checks, using a single `info.json` fixture, and
   a test that every rule has a case that triggers it.
 
@@ -49,6 +51,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `ENV-001` no longer reports `*_FILE` variables, which hold a path.
 - Attack paths recognise the k3s and cri-dockerd sockets, and engine sockets in
   user directories such as rootless Docker.
+- CIS Docker Benchmark 1.7 numbers in rule references and mappings, most of which
+  pointed to the wrong recommendation. Mappings with no matching CIS
+  recommendation, and incorrect OWASP and SLSA mappings, were corrected or removed.
 - Compose `use_api_socket` is reported as an engine socket mount.
 - Virtio, Xen, mapped, and other host disks are reported by `DEV-003`; they were
   rated as generic low-severity devices.

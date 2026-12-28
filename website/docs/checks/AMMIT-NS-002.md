@@ -25,4 +25,4 @@ Use a private IPC namespace.
 
 ## References
 
-- [CIS Docker Benchmark 5.17](CIS Docker Benchmark 5.17)
+- CIS Docker Benchmark 1.7, 5.17

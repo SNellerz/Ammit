@@ -23,4 +23,4 @@ Enable daemon-wide userns-remap for containers that do not explicitly override i
 
 ## References
 
-- [CIS Docker Benchmark 2.9](CIS Docker Benchmark 2.9)
+- CIS Docker Benchmark 1.7, 2.9

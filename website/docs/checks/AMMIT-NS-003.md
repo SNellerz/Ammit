@@ -25,4 +25,4 @@ Use a private UTS namespace.
 
 ## References
 
-- [CIS Docker Benchmark 5.21](CIS Docker Benchmark 5.21)
+- CIS Docker Benchmark 1.7, 5.21

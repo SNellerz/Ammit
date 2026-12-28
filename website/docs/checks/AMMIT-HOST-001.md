@@ -23,5 +23,5 @@ Run Docker Engine in rootless mode where operationally supported.
 
 ## References
 
-- [CIS Docker Benchmark 1.2.14](CIS Docker Benchmark 1.2.14)
+- CIS Docker Benchmark 1.7, 2.1
 - [https://docs.docker.com/engine/security/rootless/](https://docs.docker.com/engine/security/rootless/)

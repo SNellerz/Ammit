@@ -23,4 +23,4 @@ Leave Swarm mode if orchestration is not required and the node is not a manager.
 
 ## References
 
-- [CIS Docker Benchmark 6.3](CIS Docker Benchmark 6.3)
+- CIS Docker Benchmark 1.7, 5.1

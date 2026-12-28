@@ -13,7 +13,7 @@ func init() {
 		Area: "NET", Severity: SeverityMedium,
 		Description: "Checks whether the container shares the host network namespace.",
 		Rationale:   "Host networking removes network isolation and lets a container bind host interfaces directly.",
-		References:  []string{"CIS Docker Benchmark 5.9"},
+		References:  []string{"CIS Docker Benchmark 1.7, 5.10"},
 		Remediation: Remediation{Text: "Use a private Docker network instead of host networking.", DockerRun: "remove --network host"},
 		Evaluate: func(t *Target, r *Rule) []Finding {
 			if t == nil || t.Inspection == nil || t.Inspection.HostConfig.NetworkMode != "host" {

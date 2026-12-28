@@ -25,4 +25,4 @@ Select a logging driver that stores or forwards container logs.
 
 ## References
 
-- [CIS Docker Benchmark 5.26](CIS Docker Benchmark 5.26)
+- [https://docs.docker.com/engine/logging/configure/](https://docs.docker.com/engine/logging/configure/)

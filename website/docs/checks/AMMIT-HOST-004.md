@@ -23,4 +23,4 @@ Run on a kernel with seccomp and enable Docker's default seccomp profile.
 
 ## References
 
-- [CIS Docker Benchmark 2.14](CIS Docker Benchmark 2.14)
+- CIS Docker Benchmark 1.7, 5.22

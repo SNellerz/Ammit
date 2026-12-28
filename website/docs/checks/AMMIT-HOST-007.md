@@ -23,4 +23,4 @@ Remove insecure registries and use registries with verified TLS certificates.
 
 ## References
 
-- [CIS Docker Benchmark 2.8](CIS Docker Benchmark 2.8)
+- CIS Docker Benchmark 1.7, 2.5

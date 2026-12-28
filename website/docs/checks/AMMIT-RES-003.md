@@ -25,4 +25,4 @@ Set a memory limit based on measured workload needs.
 
 ## References
 
-- [CIS Docker Benchmark 5.10](CIS Docker Benchmark 5.10)
+- CIS Docker Benchmark 1.7, 5.11

@@ -25,4 +25,4 @@ Publish only required ports and bind them explicitly.
 
 ## References
 
-- [CIS Docker Benchmark 5.13](CIS Docker Benchmark 5.13)
+- CIS Docker Benchmark 1.7, 5.9

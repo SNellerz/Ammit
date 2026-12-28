@@ -7,7 +7,7 @@ func init() {
 		func(ins *Target) (string, bool) {
 			return modeValue(ins, funcModePID)
 		},
-		"CIS Docker Benchmark 5.15",
+		"CIS Docker Benchmark 1.7, 5.16",
 		"Use a private PID namespace.",
 		"remove --pid=host",
 	))
@@ -15,7 +15,7 @@ func init() {
 		"AMMIT-NS-002", "host_ipc_namespace", "Host IPC namespace", SeverityMedium,
 		"Shares host IPC and can access host shared memory.",
 		func(ins *Target) (string, bool) { return modeValue(ins, funcModeIPC) },
-		"CIS Docker Benchmark 5.17",
+		"CIS Docker Benchmark 1.7, 5.17",
 		"Use a private IPC namespace.",
 		"remove --ipc=host",
 	))
@@ -23,7 +23,7 @@ func init() {
 		"AMMIT-NS-003", "host_uts_namespace", "Host UTS namespace", SeverityLow,
 		"Shares the host UTS namespace and can change the host hostname.",
 		func(ins *Target) (string, bool) { return modeValue(ins, funcModeUTS) },
-		"CIS Docker Benchmark 5.21",
+		"CIS Docker Benchmark 1.7, 5.21",
 		"Use a private UTS namespace.",
 		"remove --uts=host",
 	))

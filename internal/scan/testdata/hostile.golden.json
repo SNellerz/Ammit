@@ -128,7 +128,7 @@
         "docker_run": "remove --network host"
       },
       "references": [
-        "CIS Docker Benchmark 5.9"
+        "CIS Docker Benchmark 1.7, 5.10"
       ]
     },
     {
@@ -166,7 +166,7 @@
         "docker_run": "remove --pid=host"
       },
       "references": [
-        "CIS Docker Benchmark 5.15"
+        "CIS Docker Benchmark 1.7, 5.16"
       ]
     },
     {
@@ -184,7 +184,7 @@
         "docker_run": "remove --ipc=host"
       },
       "references": [
-        "CIS Docker Benchmark 5.17"
+        "CIS Docker Benchmark 1.7, 5.17"
       ]
     },
     {
@@ -202,7 +202,7 @@
         "docker_run": "remove --uts=host"
       },
       "references": [
-        "CIS Docker Benchmark 5.21"
+        "CIS Docker Benchmark 1.7, 5.21"
       ]
     },
     {
@@ -238,7 +238,7 @@
         "docker_run": "add --pids-limit \u003cn\u003e"
       },
       "references": [
-        "CIS Docker Benchmark 5.28"
+        "CIS Docker Benchmark 1.7, 5.29"
       ]
     },
     {
@@ -256,7 +256,7 @@
         "docker_run": "add --memory \u003csize\u003e"
       },
       "references": [
-        "CIS Docker Benchmark 5.10"
+        "CIS Docker Benchmark 1.7, 5.11"
       ]
     },
     {
