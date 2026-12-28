@@ -119,6 +119,7 @@ type Inspection struct {
 		CgroupnsMode   string            `json:"CgroupnsMode"`
 		PidsLimit      *int64            `json:"PidsLimit"`
 		OomKillDisable *bool             `json:"OomKillDisable"`
+		OomScoreAdj    int64             `json:"OomScoreAdj"`
 		Sysctls        map[string]string `json:"Sysctls"`
 		LogConfig      struct {
 			Type   string            `json:"Type"`

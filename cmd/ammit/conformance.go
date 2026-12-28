@@ -14,6 +14,7 @@ import (
 	"github.com/SNellerz/Ammit/internal/conformance"
 	"github.com/SNellerz/Ammit/internal/docker"
 	"github.com/SNellerz/Ammit/internal/report"
+	"github.com/SNellerz/Ammit/internal/scan"
 	"github.com/SNellerz/Ammit/internal/snapshot"
 	"github.com/SNellerz/Ammit/internal/source"
 )
@@ -35,6 +36,14 @@ func runConformance(stdout io.Writer, corpusPath string, strict bool) error {
 	}
 	audits := make(map[string]report.AuditReport, len(corpus.Cases))
 	for _, item := range corpus.Cases {
+		if isHostCase(item) {
+			audit, hostErr := auditHostFixture(root, item)
+			if hostErr != nil {
+				return fmt.Errorf("collect conformance case %q: %w", item.ID, hostErr)
+			}
+			audits[item.ID] = audit
+			continue
+		}
 		snap, collectErr := collectConformanceSnapshot(root, item)
 		if collectErr != nil {
 			return fmt.Errorf("collect conformance case %q: %w", item.ID, collectErr)
@@ -84,6 +93,31 @@ func collectConformanceSnapshot(root string, item conformance.Case) (snapshot.Sn
 	default:
 		return snapshot.Snapshot{}, fmt.Errorf("unsupported source %q", item.Source)
 	}
+}
+
+// isHostCase reports whether a Docker case holds only daemon information, which
+// is what "ammit host" evaluates.
+func isHostCase(item conformance.Case) bool {
+	fixtures := item.SourceConfiguration.Fixtures
+	return item.Source == snapshot.SourceDocker && item.Snapshot == nil &&
+		len(fixtures) == 1 && filepath.Base(fixtures[0]) == "info.json"
+}
+
+func auditHostFixture(root string, item conformance.Case) (report.AuditReport, error) {
+	data, err := os.ReadFile(filepath.Join(root, "test", "conformance", filepath.FromSlash(item.SourceConfiguration.Fixtures[0])))
+	if err != nil {
+		return report.AuditReport{}, err
+	}
+	info := new(docker.Info)
+	if err := json.Unmarshal(data, info); err != nil {
+		return report.AuditReport{}, fmt.Errorf("decode info.json: %w", err)
+	}
+	result := scan.Run(&scan.Target{Info: info}, scan.RunOptions{IncludePass: true})
+	return report.AuditReport{
+		Source: item.Source, Ruleset: result.Ruleset, Verdict: result.Verdict,
+		Coverage: source.ConvertDocker(nil, info, nil, source.DockerConvertOptions{}).Coverage,
+		Findings: toFindingRows(result.Findings),
+	}, nil
 }
 
 func collectDockerFixture(item conformance.Case, paths []string) (snapshot.Snapshot, error) {

@@ -1,0 +1,14 @@
+{
+  "Id": "sha256:c37a115cdc6bdb6c97e1704ee5c27c9ee810ee87c3726e56ef87bb26ca5cee73",
+  "RepoTags": [],
+  "RepoDigests": [
+    "synthetic/podaa@sha256:59b077304fa27f4f4ecb49836fa287613507c83ab951615c60cdfd71843c63df"
+  ],
+  "Created": "2026-01-01T00:00:00Z",
+  "Architecture": "amd64",
+  "Os": "linux",
+  "Config": {
+    "User": "10001:10001",
+    "Env": []
+  }
+}

@@ -66,6 +66,15 @@ type composeService struct {
 	GroupAdd        []string           `json:"group_add"`
 	Command         []string           `json:"command"`
 	Entrypoint      []string           `json:"entrypoint"`
+	OOMScoreAdjust  int64              `json:"oom_score_adj"`
+	UseAPISocket    bool               `json:"use_api_socket"`
+	PreStart        []composeHook      `json:"pre_start"`
+	PostStart       []composeHook      `json:"post_start"`
+	PreStop         []composeHook      `json:"pre_stop"`
+}
+
+type composeHook struct {
+	Privileged bool `json:"privileged"`
 }
 
 type composeVolume struct {
@@ -194,6 +203,13 @@ func (c *ComposeCollector) config(ctx context.Context, path string) (composeMode
 func (c *ComposeCollector) snapshot(target snapshot.TargetRef, project string, service composeService, collectedAt time.Time) snapshot.Snapshot {
 	env := normalizeComposeEnvironment(service.Environment)
 	mounts := normalizeComposeVolumes(service.Volumes)
+	if service.UseAPISocket {
+		// Compose adds this bind mount when it creates the container.
+		mounts = append(mounts, snapshot.Mount{
+			Type: "bind", Source: "/var/run/docker.sock", Destination: "/var/run/docker.sock", Mode: volumeMode(false),
+		})
+	}
+	hooks := composePrivilegedHooks(service)
 	ports := normalizeComposePorts(service.Ports)
 	devices := normalizeComposeDevices(service.Devices)
 	extraHosts := normalizeComposeExtraHosts(service.ExtraHosts)
@@ -250,14 +266,16 @@ func (c *ComposeCollector) snapshot(target snapshot.TargetRef, project string, s
 		Namespaces: namespaces, Mounts: mounts, Devices: devices, Ports: ports,
 		ExtraHosts: extraHosts, Environment: env,
 		Resources: snapshot.ResourceLimits{
-			MemoryBytes: parseComposeBytes(memoryLimit),
-			NanoCPUs:    cpus,
-			PIDs:        pidLimit,
+			MemoryBytes:    parseComposeBytes(memoryLimit),
+			NanoCPUs:       cpus,
+			PIDs:           pidLimit,
+			OOMScoreAdjust: service.OOMScoreAdjust,
 		},
 		LogDriver: service.Logging.Driver, Sysctls: sysctls, PublishAllPorts: service.PublishAllPorts,
 		AppArmorProfile: appArmorProfile(service.SecurityOpt),
 		Command:         secrets.MaskArgs(command), CommandCredential: secrets.HasCredentialArgs(command),
 		PrimaryGroup: group, SupplementalGroups: append([]string(nil), service.GroupAdd...),
+		PrivilegedHooks: hooks,
 	}
 	observations := []snapshot.Observation{
 		composeObserved("workload.identity", workload.Identity),
@@ -282,6 +300,8 @@ func (c *ComposeCollector) snapshot(target snapshot.TargetRef, project string, s
 		composeObserved("workload.sysctls", len(sysctls)),
 		composeObserved("workload.device_cgroup_rules", len(service.DeviceCgroup)),
 		composeObserved("workload.resources.cpu", cpus),
+		composeObserved("workload.resources.oom_score", service.OOMScoreAdjust),
+		composeObserved("workload.lifecycle_hooks", len(service.PreStart)+len(service.PostStart)+len(service.PreStop)),
 		composeCommandObservation(service.Entrypoint, service.Command),
 		groupObservation(service.User, group, service.GroupAdd, "docker compose config --format json"),
 		composeUnsupported("host.api_exposure"),
@@ -312,6 +332,24 @@ func (c *ComposeCollector) snapshot(target snapshot.TargetRef, project string, s
 			Collector: "compose-config-json", AmmitVersion: c.AmmitVersion, RulesetVersion: c.Ruleset,
 		},
 	}
+}
+
+// composePrivilegedHooks returns names such as "post_start[0]".
+func composePrivilegedHooks(service composeService) []string {
+	var out []string
+	for _, stage := range []struct {
+		name  string
+		hooks []composeHook
+	}{
+		{"pre_start", service.PreStart}, {"post_start", service.PostStart}, {"pre_stop", service.PreStop},
+	} {
+		for index, hook := range stage.hooks {
+			if hook.Privileged {
+				out = append(out, fmt.Sprintf("%s[%d]", stage.name, index))
+			}
+		}
+	}
+	return out
 }
 
 func parseComposeTarget(target, selector string) (string, string, error) {

@@ -11,7 +11,7 @@ import (
 )
 
 // RULESET_VERSION changes when rule semantics or severities change.
-const RULESET_VERSION = "2026.12.1"
+const RULESET_VERSION = "2026.12.2"
 
 // Target contains all inputs available to registered rules.
 type Target struct {
@@ -129,6 +129,22 @@ func defaultInputs(id string) []InputRequirement {
 		return require("workload.host_process")
 	case id == "AMMIT-HOST-009":
 		return require("host.api_exposure")
+	case id == "AMMIT-PRIV-002":
+		return require("workload.lifecycle_hooks")
+	case id == "AMMIT-CMD-002", id == "AMMIT-CMD-003":
+		return require("workload.command")
+	case id == "AMMIT-ENV-004", id == "AMMIT-ENV-005", id == "AMMIT-ENV-006":
+		return require("workload.environment")
+	case id == "AMMIT-RES-005":
+		return require("workload.resources.oom_score")
+	case id == "AMMIT-K8S-007":
+		return require("workload.privileged_siblings")
+	case id == "AMMIT-K8S-008":
+		return require("workload.kubernetes_namespace")
+	case id == "AMMIT-K8S-009":
+		return require("workload.tolerations")
+	case id == "AMMIT-HOST-010":
+		return require("host.resource_controls")
 	case strings.HasPrefix(id, "AMMIT-CAP-"):
 		return require("workload.capabilities")
 	case strings.HasPrefix(id, "AMMIT-MOUNT-"):

@@ -132,15 +132,30 @@ func matchSensitive(src string) (sensitivePath, bool) {
 	if !strings.HasPrefix(norm, "/") || benignPaths[norm] {
 		return sensitivePath{}, false
 	}
+	engine := EngineSocket(norm)
 	for _, sp := range sensitivePaths {
 		if norm == sp.path {
 			return sp, true
 		}
-		if !sp.exactOnly && strings.HasPrefix(norm, sp.path+"/") {
+		if !sp.exactOnly && !engine && strings.HasPrefix(norm, sp.path+"/") {
 			return sp, true
 		}
 	}
+	if engine {
+		// Rootless and desktop engines keep the socket in a user directory.
+		return sensitivePath{path: norm, reason: "grants control of a container engine", alwaysCritical: true}, true
+	}
 	return sensitivePath{}, false
+}
+
+// EngineSocket reports whether a path names a container engine control socket.
+func EngineSocket(source string) bool {
+	switch path.Base(source) {
+	case "docker.sock", "podman.sock", "containerd.sock", "crio.sock", "cri-dockerd.sock":
+		return true
+	default:
+		return false
+	}
 }
 
 // isRootUser reports whether a Config.User value ("", "root", "0", "0:0",

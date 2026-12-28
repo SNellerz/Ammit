@@ -60,8 +60,8 @@ func TestConvertDockerMarksPartialCollectionExplicitly(t *testing.T) {
 	if converted.Coverage.Overall != snapshot.CoveragePartial {
 		t.Fatalf("coverage = %s, want partial: %+v", converted.Coverage.Overall, converted.Coverage)
 	}
-	if len(converted.Coverage.Unknowns) != 13 {
-		t.Fatalf("unknown count = %d, want 13: %+v", len(converted.Coverage.Unknowns), converted.Coverage.Unknowns)
+	if len(converted.Coverage.Unknowns) != 14 {
+		t.Fatalf("unknown count = %d, want 14: %+v", len(converted.Coverage.Unknowns), converted.Coverage.Unknowns)
 	}
 }
 

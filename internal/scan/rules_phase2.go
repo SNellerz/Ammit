@@ -33,10 +33,10 @@ func init() {
 	registerRule(Rule{
 		ID: "AMMIT-NS-007", Name: "joined_container_namespace", Title: "Container namespace joined",
 		Area: "NS", Severity: SeverityLow,
-		Description: "Checks whether PID or network namespaces are joined to another container.",
+		Description: "Checks whether PID, network, or IPC namespaces are joined to another container or service.",
 		Rationale:   "Joining another container's namespaces couples workloads and lets a compromise observe or signal the peer container.",
 		References:  []string{"https://docs.docker.com/reference/cli/docker/container/run/#pid"},
-		Remediation: Remediation{Text: "Give the workload its own PID and network namespaces.", DockerRun: "remove --pid=container:... and --network=container:..."},
+		Remediation: Remediation{Text: "Give the workload its own PID, network, and IPC namespaces.", DockerRun: "remove --pid, --network, and --ipc options that name a container"},
 		Evaluate: func(t *Target, r *Rule) []Finding {
 			if t == nil || t.Inspection == nil {
 				return nil
@@ -45,10 +45,12 @@ func init() {
 			for _, item := range []struct{ name, value string }{
 				{"pid", t.Inspection.HostConfig.PidMode},
 				{"network", t.Inspection.HostConfig.NetworkMode},
+				{"ipc", t.Inspection.HostConfig.IpcMode},
 			} {
-				if strings.HasPrefix(item.value, "container:") {
+				kind, peer, joined := strings.Cut(item.value, ":")
+				if joined && (kind == "container" || kind == "service") {
 					out = append(out, fail(r, "Shares the "+item.name+" namespace with another container.", map[string]any{
-						"namespace": item.name, "mode": item.value, "container": strings.TrimPrefix(item.value, "container:"),
+						"namespace": item.name, "mode": item.value, "container": peer,
 					}))
 				}
 			}

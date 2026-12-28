@@ -86,22 +86,27 @@ type Workload struct {
 	// Command is the container command line with credentials masked.
 	Command []string `json:"command,omitempty"`
 	// CommandCredential records that Command held a literal credential.
-	CommandCredential  bool                `json:"command_credential,omitempty"`
-	PrimaryGroup       string              `json:"primary_group,omitempty"`
-	SupplementalGroups []string            `json:"supplemental_groups,omitempty"`
-	Kubernetes         *KubernetesWorkload `json:"kubernetes,omitempty"`
+	CommandCredential  bool     `json:"command_credential,omitempty"`
+	PrimaryGroup       string   `json:"primary_group,omitempty"`
+	SupplementalGroups []string `json:"supplemental_groups,omitempty"`
+	// PrivilegedHooks names the lifecycle hooks that run privileged.
+	PrivilegedHooks []string            `json:"privileged_hooks,omitempty"`
+	Kubernetes      *KubernetesWorkload `json:"kubernetes,omitempty"`
 }
 
 // KubernetesWorkload holds Pod settings that have no equivalent in the other
 // sources.
 type KubernetesWorkload struct {
-	ServiceAccountToken   bool     `json:"service_account_token"`
-	HostUsers             bool     `json:"host_users"`
-	HostProcess           bool     `json:"host_process"`
-	ShareProcessNamespace bool     `json:"share_process_namespace"`
-	SeccompProfile        string   `json:"seccomp_profile,omitempty"`
-	WindowsPod            bool     `json:"windows_pod,omitempty"`
-	SecretEnvironment     []string `json:"secret_environment,omitempty"`
+	ServiceAccountToken    bool     `json:"service_account_token"`
+	HostUsers              bool     `json:"host_users"`
+	HostProcess            bool     `json:"host_process"`
+	ShareProcessNamespace  bool     `json:"share_process_namespace"`
+	SeccompProfile         string   `json:"seccomp_profile,omitempty"`
+	WindowsPod             bool     `json:"windows_pod,omitempty"`
+	SecretEnvironment      []string `json:"secret_environment,omitempty"`
+	Namespace              string   `json:"namespace,omitempty"`
+	PrivilegedSiblings     []string `json:"privileged_siblings,omitempty"`
+	ControlPlaneToleration bool     `json:"control_plane_toleration"`
 }
 
 type Mount struct {
@@ -136,9 +141,10 @@ type EnvironmentValue struct {
 }
 
 type ResourceLimits struct {
-	MemoryBytes int64  `json:"memory_bytes,omitempty"`
-	NanoCPUs    int64  `json:"nano_cpus,omitempty"`
-	PIDs        *int64 `json:"pids,omitempty"`
+	MemoryBytes    int64  `json:"memory_bytes,omitempty"`
+	NanoCPUs       int64  `json:"nano_cpus,omitempty"`
+	PIDs           *int64 `json:"pids,omitempty"`
+	OOMScoreAdjust int64  `json:"oom_score_adjust,omitempty"`
 }
 
 type Host struct {

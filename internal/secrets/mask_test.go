@@ -72,3 +72,14 @@ func TestHasCredentialArgs(t *testing.T) {
 		}
 	}
 }
+
+func TestSensitiveKeyKnownExceptions(t *testing.T) {
+	for key, want := range map[string]bool{
+		"NODE_TLS_REJECT_UNAUTHORIZED": false, "PWD": false, "SSH_AUTH_SOCK": false,
+		"DB_PWD": true, "NPM_AUTH": true, "API_KEY": true,
+	} {
+		if got := SensitiveKey(key); got != want {
+			t.Errorf("SensitiveKey(%q) = %t, want %t", key, got, want)
+		}
+	}
+}

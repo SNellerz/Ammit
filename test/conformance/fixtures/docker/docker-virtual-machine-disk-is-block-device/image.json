@@ -1,0 +1,14 @@
+{
+  "Id": "sha256:19245db790795a864d87b9d7125a1505fa081ea4843b52b41fbd06769c41f040",
+  "RepoTags": [],
+  "RepoDigests": [
+    "synthetic/vmdisk@sha256:fb41c8a5de2ed3ebf5074202ab339e6b09639fc2e4325e6b8709e215304406fd"
+  ],
+  "Created": "2026-01-01T00:00:00Z",
+  "Architecture": "amd64",
+  "Os": "linux",
+  "Config": {
+    "User": "10001:10001",
+    "Env": []
+  }
+}

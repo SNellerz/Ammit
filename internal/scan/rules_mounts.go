@@ -2,6 +2,7 @@ package scan
 
 import (
 	"fmt"
+	"path"
 	"sort"
 	"strings"
 )
@@ -134,15 +135,26 @@ func mountMode(rw bool) string {
 	return "read-only"
 }
 
+// blockDevices are path prefixes for physical, virtual, and mapped disks.
+var blockDevices = []string{
+	"/dev/sd", "/dev/hd", "/dev/vd", "/dev/xvd", "/dev/nvme", "/dev/mmcblk", "/dev/dm-",
+	"/dev/md", "/dev/loop", "/dev/nbd", "/dev/rbd", "/dev/mapper/", "/dev/disk/", "/dev/block/",
+}
+
 func deviceTier(device string) string {
+	device = path.Clean(device)
 	switch device {
 	case "/dev/mem", "/dev/kmem", "/dev/port":
 		return "critical"
-	case "/dev/kvm", "/dev/fuse":
+	case "/dev/kvm", "/dev/fuse", "/dev/net/tun", "/dev/vhost-net", "/dev/vhost-vsock":
 		return "virtual"
+	case "/dev", "/dev/mapper", "/dev/disk", "/dev/block":
+		return "block" // A directory passes through every device below it.
 	}
-	if strings.HasPrefix(device, "/dev/sd") || strings.HasPrefix(device, "/dev/nvme") || strings.HasPrefix(device, "/dev/dm-") {
-		return "block"
+	for _, prefix := range blockDevices {
+		if strings.HasPrefix(device, prefix) {
+			return "block"
+		}
 	}
 	return "other"
 }

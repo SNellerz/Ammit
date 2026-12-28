@@ -17,10 +17,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `K8S-001` to `K8S-006`, `NET-005`, `NET-006`, `RES-004`, and `USER-002`.
 - Rules can be limited to the sources they apply to; `ammit rules` lists them.
 - Twenty conformance cases for the new rules and evidence.
+- Fourteen more rules: `CMD-002`, `CMD-003`, `ENV-004` to `ENV-006`,
+  `HOST-010`, `K8S-007` to `K8S-009`, `MOUNT-011`, `NS-008`, `PRIV-002`,
+  `RES-005`, and `SECOPT-008`.
+- Conformance cases for daemon checks, using a single `info.json` fixture, and
+  a test that every rule has a case that triggers it.
 
 ### Changed
 
-- Ruleset `2026.12.1`. New findings such as `NET-005` and `RES-004` can change
+- Ruleset `2026.12.2`. New findings such as `NET-005` and `RES-004` can change
   verdicts and `--fail-on` results for containers that passed before.
 - The container image runs as an unprivileged UID.
 - CVE scanning targets the immutable image ID of the running container.
@@ -42,7 +47,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   evaluated instead of being read and dropped.
 - Kubernetes sysctls, `procMount`, and the `spc_t` SELinux type are evaluated.
 - `ENV-001` no longer reports `*_FILE` variables, which hold a path.
-- Attack paths recognise the k3s and cri-dockerd sockets.
+- Attack paths recognise the k3s and cri-dockerd sockets, and engine sockets in
+  user directories such as rootless Docker.
+- Compose `use_api_socket` is reported as an engine socket mount.
+- Virtio, Xen, mapped, and other host disks are reported by `DEV-003`; they were
+  rated as generic low-severity devices.
+- `NS-007` covers IPC namespaces and Compose `service:` references.
+- `SECOPT-007` and `RT-001` are evaluated for Podman instead of being skipped.
+- `NODE_TLS_REJECT_UNAUTHORIZED`, `PWD`, `OLDPWD`, and `SSH_AUTH_SOCK` are no
+  longer treated as secrets.
 - A target starting with `-` can no longer be passed to `kubectl` as a flag.
 - `config` and `get-config` mask credentials in URLs and command arguments.
 - `verify-remediation` no longer reports findings hidden by a severity filter,

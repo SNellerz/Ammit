@@ -1,0 +1,45 @@
+{
+  "name": "synthetic-project",
+  "services": {
+    "api": {
+      "command": [
+        "/app"
+      ],
+      "entrypoint": null,
+      "user": "10001:10001",
+      "cap_drop": [
+        "ALL"
+      ],
+      "read_only": true,
+      "image": "synthetic/api@sha256:d540987f95c56c05c128a42b3b078bdcb69dbdd5bc9ca92ac73b3708c946a20f",
+      "network_mode": "service:db",
+      "pre_start": [
+        {
+          "command": [
+            "/check"
+          ]
+        }
+      ],
+      "post_start": [
+        {
+          "command": [
+            "/tune"
+          ],
+          "privileged": true
+        }
+      ]
+    },
+    "db": {
+      "command": [
+        "/app"
+      ],
+      "entrypoint": null,
+      "user": "10001:10001",
+      "cap_drop": [
+        "ALL"
+      ],
+      "read_only": true,
+      "image": "synthetic/db@sha256:b80bd6f29ec55de522afaae22b86ebc0ba333c2d128adb72cae28debb741e877"
+    }
+  }
+}

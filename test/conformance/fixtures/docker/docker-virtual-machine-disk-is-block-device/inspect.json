@@ -1,0 +1,73 @@
+{
+  "Id": "4423afc2b74ef8a4f535f2db6a92679b356dbcf77ced00241f45afd019349ae6",
+  "Name": "/vmdisk",
+  "Created": "2026-01-01T00:00:00Z",
+  "AppArmorProfile": "docker-default",
+  "State": {
+    "Status": "running",
+    "Running": true
+  },
+  "Image": "sha256:19245db790795a864d87b9d7125a1505fa081ea4843b52b41fbd06769c41f040",
+  "Config": {
+    "Image": "synthetic/vmdisk@sha256:fb41c8a5de2ed3ebf5074202ab339e6b09639fc2e4325e6b8709e215304406fd",
+    "User": "10001:10001",
+    "Env": [
+      "MODE=synthetic"
+    ]
+  },
+  "HostConfig": {
+    "Privileged": false,
+    "NetworkMode": "synthetic-net",
+    "PidMode": "",
+    "IpcMode": "private",
+    "UTSMode": "",
+    "UsernsMode": "",
+    "CgroupnsMode": "private",
+    "CapAdd": null,
+    "CapDrop": [
+      "ALL"
+    ],
+    "SecurityOpt": [
+      "no-new-privileges:true"
+    ],
+    "ReadonlyRootfs": true,
+    "PidsLimit": 64,
+    "Memory": 67108864,
+    "NanoCpus": 500000000,
+    "CpuPeriod": 0,
+    "CpuQuota": 0,
+    "PortBindings": {},
+    "Devices": [
+      {
+        "PathOnHost": "/dev/vda",
+        "PathInContainer": "/dev/vda",
+        "CgroupPermissions": "rwm"
+      },
+      {
+        "PathOnHost": "/dev/net/tun",
+        "PathInContainer": "/dev/net/tun",
+        "CgroupPermissions": "rwm"
+      },
+      {
+        "PathOnHost": "/dev/snd",
+        "PathInContainer": "/dev/snd",
+        "CgroupPermissions": "rwm"
+      }
+    ],
+    "DeviceCgroupRules": null,
+    "PublishAllPorts": false,
+    "ExtraHosts": null,
+    "LogConfig": {
+      "Type": "json-file",
+      "Config": {}
+    },
+    "Runtime": "runc",
+    "MaskedPaths": [
+      "/proc/kcore"
+    ],
+    "ReadonlyPaths": [
+      "/proc/sys"
+    ]
+  },
+  "Mounts": []
+}

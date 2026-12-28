@@ -1,0 +1,66 @@
+{
+  "Id": "2afb94db79c4703a601bf15ae416538d818ba5730ccd9a6798302ffc5df4a114",
+  "Name": "/rootlesssock",
+  "Created": "2026-01-01T00:00:00Z",
+  "AppArmorProfile": "docker-default",
+  "State": {
+    "Status": "running",
+    "Running": true
+  },
+  "Image": "sha256:4f77ab7bf3246b093e1a4a3e69e7f546832ee2e7cb7b8ab55c4470507a633a2c",
+  "Config": {
+    "Image": "synthetic/rootlesssock@sha256:1bc297579463a7b9642ff92c94444a8c5f70b3ebca183de57e2a6718463bcad4",
+    "User": "10001:10001",
+    "Env": [
+      "MODE=synthetic"
+    ]
+  },
+  "HostConfig": {
+    "Privileged": false,
+    "NetworkMode": "synthetic-net",
+    "PidMode": "",
+    "IpcMode": "private",
+    "UTSMode": "",
+    "UsernsMode": "",
+    "CgroupnsMode": "private",
+    "CapAdd": null,
+    "CapDrop": [
+      "ALL"
+    ],
+    "SecurityOpt": [
+      "no-new-privileges:true"
+    ],
+    "ReadonlyRootfs": true,
+    "PidsLimit": 64,
+    "Memory": 67108864,
+    "NanoCpus": 500000000,
+    "CpuPeriod": 0,
+    "CpuQuota": 0,
+    "PortBindings": {},
+    "Devices": [],
+    "DeviceCgroupRules": null,
+    "PublishAllPorts": false,
+    "ExtraHosts": null,
+    "LogConfig": {
+      "Type": "json-file",
+      "Config": {}
+    },
+    "Runtime": "runc",
+    "MaskedPaths": [
+      "/proc/kcore"
+    ],
+    "ReadonlyPaths": [
+      "/proc/sys"
+    ]
+  },
+  "Mounts": [
+    {
+      "Type": "bind",
+      "Source": "/run/user/1000/docker.sock",
+      "Destination": "/var/run/docker.sock",
+      "Mode": "ro",
+      "RW": false,
+      "Propagation": "rprivate"
+    }
+  ]
+}

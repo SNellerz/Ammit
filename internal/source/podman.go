@@ -110,6 +110,10 @@ func ConvertPodman(inspection *docker.Inspection, info *docker.Info, image *dock
 	if normalized.Host != nil {
 		normalized.Host.Runtime = "podman"
 	}
+	if normalized.Workload != nil && normalized.Workload.Runtime == "oci" {
+		// Podman always reports this placeholder, never the runtime in use.
+		normalized.Workload.Runtime = ""
+	}
 	normalizePodmanObservations(&normalized, inspection)
 	return normalized
 }

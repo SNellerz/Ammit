@@ -175,25 +175,11 @@ func matchingFirst(findings map[string][]scan.Finding, ids ...string) string {
 func hasSensitiveSocket(findings map[string][]scan.Finding) bool {
 	for _, finding := range findings["AMMIT-MOUNT-001"] {
 		value, _ := finding.Evidence["source"].(string)
-		if isRuntimeSocket(value) {
+		if scan.EngineSocket(strings.TrimSpace(value)) {
 			return true
 		}
 	}
 	return false
-}
-
-func isRuntimeSocket(path string) bool {
-	switch strings.TrimSpace(path) {
-	case "/var/run/docker.sock", "/run/docker.sock",
-		"/var/run/containerd/containerd.sock", "/run/containerd/containerd.sock",
-		"/var/run/podman/podman.sock", "/run/podman/podman.sock",
-		"/var/run/crio/crio.sock", "/run/crio/crio.sock",
-		"/var/run/k3s/containerd/containerd.sock", "/run/k3s/containerd/containerd.sock",
-		"/var/run/cri-dockerd.sock", "/run/cri-dockerd.sock":
-		return true
-	default:
-		return false
-	}
 }
 
 func edgeFromAny(edges []Edge, nodes []Node, sources []string, target, detail string, confidence snapshot.Confidence) []Edge {

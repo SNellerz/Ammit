@@ -1,0 +1,14 @@
+{
+  "Id": "sha256:65c82e20533d700b540aca6bcf0dcb46751182e4f96d1eebae334edfd958f1f7",
+  "RepoTags": [],
+  "RepoDigests": [
+    "synthetic/debug@sha256:bbe4d7d7785182686af0a55a35fbe8e527795b128c15b018bf1d4f478f19b1ea"
+  ],
+  "Created": "2026-01-01T00:00:00Z",
+  "Architecture": "amd64",
+  "Os": "linux",
+  "Config": {
+    "User": "10001:10001",
+    "Env": []
+  }
+}

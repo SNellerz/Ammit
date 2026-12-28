@@ -481,6 +481,7 @@ func collectSnapshotAudit(snap snapshot.Snapshot, opts scanRunOptions) auditRepo
 		inspection.HostConfig.ExtraHosts = append([]string(nil), snap.Workload.ExtraHosts...)
 		inspection.HostConfig.PublishAllPorts = snap.Workload.PublishAllPorts
 		inspection.HostConfig.LogConfig.Type = snap.Workload.LogDriver
+		inspection.HostConfig.Runtime = snap.Workload.Runtime
 		inspection.HostConfig.Sysctls = copyStringMap(snap.Workload.Sysctls)
 		inspection.HostConfig.OomKillDisable = snap.Workload.OOMKillDisable
 		inspection.HostConfig.NetworkMode = snap.Workload.Namespaces["network"]
@@ -552,7 +553,8 @@ func collectSnapshotAudit(snap snapshot.Snapshot, opts scanRunOptions) auditRepo
 		image.Config.Labels = copyStringMap(snap.Image.Labels)
 	}
 	result := scan.Run(&scan.Target{
-		Inspection: inspection, Image: image, Source: snap.Target.Kind, Workload: snap.Workload,
+		Inspection: inspection, Info: snapshotInfo(snap.Host), Image: image,
+		Source: snap.Target.Kind, Workload: snap.Workload,
 	}, scan.RunOptions{
 		IncludePass: opts.IncludePass, ImageMaxAge: opts.ImageMaxAge, Now: snap.Provenance.CollectedAt,
 	})
@@ -580,6 +582,21 @@ func snapshotDaemonVersion(snap snapshot.Snapshot) string {
 		return snap.Host.ServerVersion
 	}
 	return ""
+}
+
+// snapshotInfo restores the host facts that container rules compare against.
+func snapshotInfo(host *snapshot.Host) *docker.Info {
+	if host == nil {
+		return nil
+	}
+	runtimes := make(map[string]docker.Runtime, len(host.Runtimes))
+	for name, path := range host.Runtimes {
+		runtimes[name] = docker.Runtime{Path: path}
+	}
+	return &docker.Info{
+		SecurityOptions: append([]string(nil), host.SecurityOptions...),
+		DefaultRuntime:  host.DefaultRuntime, Runtimes: runtimes,
+	}
 }
 
 func snapshotEnvironment(values []snapshot.EnvironmentValue) []string {

@@ -1,0 +1,69 @@
+{
+  "Id": "3a6a4818aab088a575cd9fde98be28d1a1bd3cd8b120e0e413e25f4654236d35",
+  "Name": "/lookalike",
+  "Created": "2026-01-01T00:00:00Z",
+  "AppArmorProfile": "docker-default",
+  "State": {
+    "Status": "running",
+    "Running": true
+  },
+  "Image": "sha256:8787b006eadf5f83f43e29c7f61f8afad785a7b3843290cf8656c43a0ea27860",
+  "Config": {
+    "Image": "synthetic/lookalike@sha256:2044e15903be058a3489f6617b98a8a472354b534e53ec3728db9ce51b8a8107",
+    "User": "10001:10001",
+    "Env": [
+      "JAVA_TOOL_OPTIONS=-agentlib:jdwp=transport=dt_socket,server=y,address=127.0.0.1:5005",
+      "NODE_TLS_REJECT_UNAUTHORIZED=1",
+      "DOCKER_HOST=tcp://engine.invalid:2376",
+      "DOCKER_TLS_VERIFY=1"
+    ],
+    "Entrypoint": [
+      "sh",
+      "-c"
+    ],
+    "Cmd": [
+      "curl -fsS https://health.invalid/ready || exit 1; node --inspect app.js"
+    ]
+  },
+  "HostConfig": {
+    "Privileged": false,
+    "NetworkMode": "synthetic-net",
+    "PidMode": "",
+    "IpcMode": "private",
+    "UTSMode": "",
+    "UsernsMode": "",
+    "CgroupnsMode": "private",
+    "CapAdd": null,
+    "CapDrop": [
+      "ALL"
+    ],
+    "SecurityOpt": [
+      "no-new-privileges:true",
+      "writable-cgroups=false"
+    ],
+    "ReadonlyRootfs": true,
+    "PidsLimit": 64,
+    "Memory": 67108864,
+    "NanoCpus": 500000000,
+    "CpuPeriod": 0,
+    "CpuQuota": 0,
+    "PortBindings": {},
+    "Devices": [],
+    "DeviceCgroupRules": null,
+    "PublishAllPorts": false,
+    "ExtraHosts": null,
+    "LogConfig": {
+      "Type": "json-file",
+      "Config": {}
+    },
+    "Runtime": "runc",
+    "MaskedPaths": [
+      "/proc/kcore"
+    ],
+    "ReadonlyPaths": [
+      "/proc/sys"
+    ],
+    "OomScoreAdj": 200
+  },
+  "Mounts": []
+}

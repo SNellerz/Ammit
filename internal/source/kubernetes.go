@@ -54,6 +54,7 @@ type kubePod struct {
 		HostAliases           []any                   `json:"hostAliases"`
 		RuntimeClassName      *string                 `json:"runtimeClassName"`
 		HostUsers             *bool                   `json:"hostUsers"`
+		Tolerations           []kubeToleration        `json:"tolerations"`
 		OS                    *struct {
 			Name string `json:"name"`
 		} `json:"os"`
@@ -65,6 +66,13 @@ type kubePod struct {
 		InitContainerStatuses      []kubeContainerState `json:"initContainerStatuses"`
 		EphemeralContainerStatuses []kubeContainerState `json:"ephemeralContainerStatuses"`
 	} `json:"status"`
+}
+
+type kubeToleration struct {
+	Key      string `json:"key"`
+	Operator string `json:"operator"`
+	Value    string `json:"value"`
+	Effect   string `json:"effect"`
 }
 
 type kubeContainer struct {
@@ -436,6 +444,8 @@ func (c *KubernetesCollector) snapshot(target snapshot.TargetRef, pod kubePod, c
 		ShareProcessNamespace: boolValue(pod.Spec.ShareProcessNamespace),
 		WindowsPod:            pod.Spec.OS != nil && strings.EqualFold(pod.Spec.OS.Name, "windows"),
 		SecretEnvironment:     secretEnvironment,
+		Namespace:             pod.Metadata.Namespace, PrivilegedSiblings: kubePrivilegedSiblings(pod, container.Name),
+		ControlPlaneToleration: kubeToleratesControlPlane(pod.Spec.Tolerations),
 	}
 	if seccomp != nil {
 		kubernetes.SeccompProfile = seccomp.Type
@@ -492,6 +502,9 @@ func (c *KubernetesCollector) snapshot(target snapshot.TargetRef, pod kubePod, c
 		kubeObserved("workload.share_process_namespace", kubernetes.ShareProcessNamespace),
 		kubeObserved("workload.seccomp_profile", kubernetes.SeccompProfile),
 		kubeObserved("workload.secret_environment", len(secretEnvironment)),
+		kubeObserved("workload.privileged_siblings", len(kubernetes.PrivilegedSiblings)),
+		kubeObserved("workload.kubernetes_namespace", kubernetes.Namespace),
+		kubeObserved("workload.tolerations", len(pod.Spec.Tolerations)),
 		kubeObserved("workload.publish_all_ports", false),
 		kubeObserved("workload.extra_hosts", len(pod.Spec.HostAliases)),
 		kubeUnavailable("workload.masked_paths", "masked paths are not exposed by Pod JSON"),
@@ -668,6 +681,40 @@ func kubeSecretEnvironment(container kubeContainer) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+func kubePrivilegedSiblings(pod kubePod, name string) []string {
+	var out []string
+	for _, group := range [][]kubeContainer{pod.Spec.Containers, pod.Spec.InitContainers, pod.Spec.EphemeralContainers} {
+		for _, container := range group {
+			if container.Name != name && container.SecurityContext != nil && boolValue(container.SecurityContext.Privileged) {
+				out = append(out, container.Name)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// kubeToleratesControlPlane reports whether a toleration matches the NoSchedule
+// taint that kubeadm puts on control-plane nodes, which has an empty value.
+func kubeToleratesControlPlane(tolerations []kubeToleration) bool {
+	for _, toleration := range tolerations {
+		if toleration.Effect != "" && toleration.Effect != "NoSchedule" {
+			continue
+		}
+		switch toleration.Key {
+		case "":
+			if toleration.Operator == "Exists" {
+				return true
+			}
+		case "node-role.kubernetes.io/control-plane", "node-role.kubernetes.io/master":
+			if toleration.Operator == "Exists" || toleration.Value == "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func kubeSELinuxType(pod *kubePodSecurityContext, container *kubeSecurityContext) string {

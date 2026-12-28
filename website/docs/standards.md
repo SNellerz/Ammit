@@ -25,6 +25,7 @@ Mappings identify related controls and include review confidence. They do not cl
 | `AMMIT-K8S-003` | Kubernetes Pod Security Standards | restricted | Seccomp | `medium` |
 | `AMMIT-K8S-005` | Kubernetes Pod Security Standards | baseline | HostPath Volumes | `medium` |
 | `AMMIT-K8S-006` | Kubernetes Pod Security Standards | baseline | HostProcess | `medium` |
+| `AMMIT-K8S-007` | Kubernetes Pod Security Standards | baseline | Privileged Containers | `medium` |
 | `AMMIT-MOUNT-001` | CIS Docker Benchmark | 1.7 | 5.5 | `medium` |
 | `AMMIT-MOUNT-010` | CIS Docker Benchmark | 1.7 | 5.5 | `medium` |
 | `AMMIT-NET-001` | CIS Docker Benchmark | 1.7 | 5.9 | `medium` |

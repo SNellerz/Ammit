@@ -1,0 +1,28 @@
+{
+  "ServerVersion": "synthetic",
+  "SecurityOptions": [],
+  "CgroupVersion": "1",
+  "CgroupDriver": "systemd",
+  "DefaultRuntime": "runc",
+  "Runtimes": {
+    "runc": {
+      "path": "runc"
+    }
+  },
+  "LiveRestoreEnabled": false,
+  "Swarm": {
+    "LocalNodeState": "active",
+    "ControlAvailable": true
+  },
+  "Warnings": [
+    "WARNING: API is accessible on http://192.0.2.10:2375 without encryption.",
+    "WARNING: No memory limit support",
+    "WARNING: No cpu cfs quota support"
+  ],
+  "ExperimentalBuild": true,
+  "RegistryConfig": {
+    "InsecureRegistryCIDRs": [
+      "registry.invalid:5000"
+    ]
+  }
+}

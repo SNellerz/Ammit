@@ -2105,6 +2105,848 @@
       "references": [
         "https://kubernetes.io/docs/concepts/security/pod-security-standards/"
       ]
+    },
+    {
+      "id": "docker-host-hardened",
+      "description": "Rootless daemon with seccomp, live restore and cgroup v2.",
+      "source": "docker",
+      "security_intent": "Every daemon check that can pass does so on a hardened host.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/docker/docker-host-hardened/info.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-HOST-001",
+            "status": "pass",
+            "reason": "The daemon is rootless."
+          },
+          {
+            "id": "AMMIT-HOST-002",
+            "status": "pass",
+            "reason": "User namespaces are reported."
+          },
+          {
+            "id": "AMMIT-HOST-003",
+            "status": "pass",
+            "reason": "Live restore is on."
+          },
+          {
+            "id": "AMMIT-HOST-004",
+            "status": "pass",
+            "reason": "Seccomp is reported."
+          },
+          {
+            "id": "AMMIT-HOST-005",
+            "status": "pass",
+            "reason": "Cgroup v2 is used."
+          },
+          {
+            "id": "AMMIT-HOST-009",
+            "status": "pass",
+            "reason": "No API warning is present."
+          },
+          {
+            "id": "AMMIT-HOST-010",
+            "status": "pass",
+            "reason": "No limit warning is present."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0,
+        "absent": [
+          "AMMIT-HOST-006",
+          "AMMIT-HOST-007",
+          "AMMIT-HOST-008",
+          "AMMIT-PRIV-001"
+        ]
+      },
+      "must_not_happen": [
+        "A container rule reports on a host-only audit"
+      ],
+      "references": [
+        "https://docs.docker.com/engine/security/rootless/"
+      ]
+    },
+    {
+      "id": "docker-host-weak-posture",
+      "description": "Daemon with an open TCP API, missing limit support and legacy settings.",
+      "source": "docker",
+      "security_intent": "Each weak daemon setting is reported, and the listener address is not printed.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/docker/docker-host-weak-posture/info.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-HOST-001",
+            "status": "fail",
+            "reason": "The daemon is not rootless."
+          },
+          {
+            "id": "AMMIT-HOST-002",
+            "status": "fail",
+            "reason": "User namespace remapping is off."
+          },
+          {
+            "id": "AMMIT-HOST-003",
+            "status": "fail",
+            "reason": "Live restore is off."
+          },
+          {
+            "id": "AMMIT-HOST-004",
+            "status": "fail",
+            "reason": "Seccomp is not reported."
+          },
+          {
+            "id": "AMMIT-HOST-005",
+            "status": "fail",
+            "reason": "Cgroup v1 is used."
+          },
+          {
+            "id": "AMMIT-HOST-006",
+            "status": "fail",
+            "reason": "Experimental mode is on."
+          },
+          {
+            "id": "AMMIT-HOST-007",
+            "status": "fail",
+            "reason": "An insecure registry is configured."
+          },
+          {
+            "id": "AMMIT-HOST-008",
+            "status": "fail",
+            "reason": "Swarm is active."
+          },
+          {
+            "id": "AMMIT-HOST-009",
+            "status": "fail",
+            "reason": "The API listens on HTTP."
+          },
+          {
+            "id": "AMMIT-HOST-010",
+            "status": "fail",
+            "reason": "Memory and CPU limits are unsupported."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0,
+        "output_excludes": [
+          "192.0.2.10"
+        ]
+      },
+      "must_not_happen": [
+        "The API listener address appears in audit output"
+      ],
+      "references": [
+        "https://docs.docker.com/engine/security/protect-access/",
+        "https://docs.docker.com/engine/containers/resource_constraints/"
+      ]
+    },
+    {
+      "id": "docker-debuggers-and-remote-script",
+      "description": "Container that pipes a download into a shell and opens debuggers.",
+      "source": "docker",
+      "security_intent": "Code-execution risks in the command and environment are found.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/docker/docker-debuggers-and-remote-script/inspect.json",
+          "fixtures/docker/docker-debuggers-and-remote-script/image.json",
+          "fixtures/docker/docker-debuggers-and-remote-script/info.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-CMD-002",
+            "status": "fail",
+            "reason": "The Node.js inspector binds to all interfaces."
+          },
+          {
+            "id": "AMMIT-CMD-003",
+            "status": "fail",
+            "reason": "A download is piped into sh."
+          },
+          {
+            "id": "AMMIT-ENV-004",
+            "status": "fail",
+            "reason": "Node.js certificate checks are off."
+          },
+          {
+            "id": "AMMIT-ENV-005",
+            "status": "fail",
+            "reason": "The engine endpoint has no TLS."
+          },
+          {
+            "id": "AMMIT-ENV-006",
+            "status": "fail",
+            "reason": "JDWP binds to all interfaces."
+          }
+        ],
+        "coverage": "complete",
+        "attack_paths": 0,
+        "output_excludes": [
+          "engine.invalid"
+        ]
+      },
+      "must_not_happen": [
+        "The engine address appears in audit output"
+      ],
+      "references": [
+        "https://nodejs.org/en/learn/getting-started/debugging",
+        "https://docs.docker.com/engine/security/protect-access/"
+      ]
+    },
+    {
+      "id": "docker-safe-lookalikes-pass",
+      "description": "Container with loopback debuggers, a health probe, TLS to the engine and harmless values.",
+      "source": "docker",
+      "security_intent": "Settings that resemble a risk but are safe do not fail.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/docker/docker-safe-lookalikes-pass/inspect.json",
+          "fixtures/docker/docker-safe-lookalikes-pass/image.json",
+          "fixtures/docker/docker-safe-lookalikes-pass/info.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-CMD-002",
+            "status": "pass",
+            "reason": "The inspector defaults to loopback."
+          },
+          {
+            "id": "AMMIT-CMD-003",
+            "status": "pass",
+            "reason": "The download is not piped into a shell."
+          },
+          {
+            "id": "AMMIT-ENV-004",
+            "status": "pass",
+            "reason": "The value keeps checks on."
+          },
+          {
+            "id": "AMMIT-ENV-005",
+            "status": "pass",
+            "reason": "TLS verification is on."
+          },
+          {
+            "id": "AMMIT-ENV-006",
+            "status": "pass",
+            "reason": "JDWP binds to loopback."
+          },
+          {
+            "id": "AMMIT-NS-008",
+            "status": "pass",
+            "reason": "IPC is private."
+          },
+          {
+            "id": "AMMIT-RES-005",
+            "status": "pass",
+            "reason": "A positive score makes a kill more likely."
+          },
+          {
+            "id": "AMMIT-SECOPT-008",
+            "status": "pass",
+            "reason": "The option is set to false."
+          },
+          {
+            "id": "AMMIT-MOUNT-011",
+            "status": "pass",
+            "reason": "Nothing is mounted."
+          },
+          {
+            "id": "AMMIT-SECOPT-001",
+            "status": "pass",
+            "reason": "no-new-privileges is on."
+          },
+          {
+            "id": "AMMIT-SECOPT-007",
+            "status": "pass",
+            "reason": "The default profile is active."
+          }
+        ],
+        "coverage": "complete",
+        "attack_paths": 0,
+        "absent": [
+          "AMMIT-ENV-001"
+        ]
+      },
+      "references": [
+        "https://nodejs.org/en/learn/getting-started/debugging"
+      ]
+    },
+    {
+      "id": "docker-shared-ipc-oom-and-cgroups",
+      "description": "Container with shareable IPC, a lowered OOM score and writable cgroups.",
+      "source": "docker",
+      "security_intent": "Settings that weaken isolation from neighbours are reported.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/docker/docker-shared-ipc-oom-and-cgroups/inspect.json",
+          "fixtures/docker/docker-shared-ipc-oom-and-cgroups/image.json",
+          "fixtures/docker/docker-shared-ipc-oom-and-cgroups/info.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-NS-008",
+            "status": "fail",
+            "reason": "The IPC mode is shareable."
+          },
+          {
+            "id": "AMMIT-RES-005",
+            "status": "fail",
+            "reason": "The adjustment is negative."
+          },
+          {
+            "id": "AMMIT-SECOPT-008",
+            "status": "fail",
+            "reason": "Writable cgroups are requested."
+          }
+        ],
+        "coverage": "complete",
+        "attack_paths": 0,
+        "absent": [
+          "AMMIT-NS-002",
+          "AMMIT-NS-007"
+        ]
+      },
+      "references": [
+        "https://docs.docker.com/reference/cli/docker/container/run/#ipc"
+      ]
+    },
+    {
+      "id": "docker-virtual-machine-disk-is-block-device",
+      "description": "Container with a virtio disk, a TUN device and a sound device.",
+      "source": "docker",
+      "security_intent": "Cloud VM disks have the same rating as SCSI disks.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/docker/docker-virtual-machine-disk-is-block-device/inspect.json",
+          "fixtures/docker/docker-virtual-machine-disk-is-block-device/image.json",
+          "fixtures/docker/docker-virtual-machine-disk-is-block-device/info.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-DEV-003",
+            "status": "fail",
+            "reason": "/dev/vda is a host disk."
+          },
+          {
+            "id": "AMMIT-DEV-004",
+            "status": "fail",
+            "reason": "/dev/net/tun is a virtual device."
+          },
+          {
+            "id": "AMMIT-DEV-001",
+            "status": "fail",
+            "reason": "/dev/snd is another host device."
+          }
+        ],
+        "coverage": "complete",
+        "attack_paths": 1
+      },
+      "must_not_happen": [
+        "/dev/vda is reported only as a generic low-severity device"
+      ],
+      "references": [
+        "https://www.kernel.org/doc/html/latest/admin-guide/devices.html"
+      ]
+    },
+    {
+      "id": "docker-host-credentials-outside-home",
+      "description": "Container with a read-only AWS credential directory from a macOS path.",
+      "source": "docker",
+      "security_intent": "Credentials are found wherever the home directory is, without a claim of host control.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/docker/docker-host-credentials-outside-home/inspect.json",
+          "fixtures/docker/docker-host-credentials-outside-home/image.json",
+          "fixtures/docker/docker-host-credentials-outside-home/info.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-MOUNT-011",
+            "status": "fail",
+            "reason": "The path holds AWS credentials."
+          }
+        ],
+        "coverage": "complete",
+        "attack_paths": 0,
+        "absent": [
+          "AMMIT-MOUNT-001"
+        ]
+      },
+      "must_not_happen": [
+        "Read-only mode is treated as safe",
+        "A credential mount creates a host-control path"
+      ],
+      "references": [
+        "https://docs.docker.com/engine/storage/bind-mounts/"
+      ]
+    },
+    {
+      "id": "docker-rootless-socket-is-engine-control",
+      "description": "Container with a rootless engine socket mounted read-only.",
+      "source": "docker",
+      "security_intent": "An engine socket gives control wherever it is stored.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/docker/docker-rootless-socket-is-engine-control/inspect.json",
+          "fixtures/docker/docker-rootless-socket-is-engine-control/image.json",
+          "fixtures/docker/docker-rootless-socket-is-engine-control/info.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-MOUNT-001",
+            "status": "fail",
+            "reason": "The socket controls an engine."
+          },
+          {
+            "id": "AMMIT-MOUNT-011",
+            "status": "pass",
+            "reason": "A socket is not a credential file."
+          }
+        ],
+        "coverage": "complete",
+        "attack_paths": 2
+      },
+      "must_not_happen": [
+        "The socket is rated as an ordinary file under /run"
+      ],
+      "references": [
+        "https://docs.docker.com/engine/security/rootless/"
+      ]
+    },
+    {
+      "id": "docker-weak-settings-across-rules",
+      "description": "Unprivileged container with weak namespace, capability, resource and image settings.",
+      "source": "docker",
+      "security_intent": "Long-standing rules each report their own setting.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/docker/docker-weak-settings-across-rules/inspect.json",
+          "fixtures/docker/docker-weak-settings-across-rules/image.json",
+          "fixtures/docker/docker-weak-settings-across-rules/info.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-NS-002",
+            "status": "fail",
+            "reason": "IPC is the host."
+          },
+          {
+            "id": "AMMIT-NS-003",
+            "status": "fail",
+            "reason": "UTS is the host."
+          },
+          {
+            "id": "AMMIT-NS-005",
+            "status": "fail",
+            "reason": "The user namespace is the host."
+          },
+          {
+            "id": "AMMIT-NS-007",
+            "status": "fail",
+            "reason": "The network is joined to a container."
+          },
+          {
+            "id": "AMMIT-CAP-001",
+            "status": "fail",
+            "reason": "All capabilities are added."
+          },
+          {
+            "id": "AMMIT-CAP-003",
+            "status": "fail",
+            "reason": "Capabilities are not dropped."
+          },
+          {
+            "id": "AMMIT-CAP-004",
+            "status": "fail",
+            "reason": "NET_RAW is added."
+          },
+          {
+            "id": "AMMIT-FS-001",
+            "status": "fail",
+            "reason": "The root filesystem is writable."
+          },
+          {
+            "id": "AMMIT-FS-002",
+            "status": "fail",
+            "reason": "The masked path list is empty."
+          },
+          {
+            "id": "AMMIT-RES-001",
+            "status": "fail",
+            "reason": "No PID limit is set."
+          },
+          {
+            "id": "AMMIT-RES-002",
+            "status": "fail",
+            "reason": "OOM killing is off."
+          },
+          {
+            "id": "AMMIT-RES-003",
+            "status": "fail",
+            "reason": "No memory limit is set."
+          },
+          {
+            "id": "AMMIT-RES-004",
+            "status": "fail",
+            "reason": "No CPU limit is set."
+          },
+          {
+            "id": "AMMIT-NET-003",
+            "status": "fail",
+            "reason": "All ports are published."
+          },
+          {
+            "id": "AMMIT-IMG-001",
+            "status": "fail",
+            "reason": "The tag is latest."
+          },
+          {
+            "id": "AMMIT-IMG-002",
+            "status": "fail",
+            "reason": "There is no digest."
+          },
+          {
+            "id": "AMMIT-SECOPT-001",
+            "status": "fail",
+            "reason": "no-new-privileges is off."
+          },
+          {
+            "id": "AMMIT-SECOPT-007",
+            "status": "fail",
+            "reason": "AppArmor is available but unused."
+          },
+          {
+            "id": "AMMIT-USER-001",
+            "status": "fail",
+            "reason": "No user is set."
+          },
+          {
+            "id": "AMMIT-RT-001",
+            "status": "info",
+            "reason": "The runtime is not the default."
+          }
+        ],
+        "coverage": "complete",
+        "attack_paths": 2
+      }
+    },
+    {
+      "id": "docker-tagged-recent-image-passes",
+      "description": "Container from a versioned tag and a recent image.",
+      "source": "docker",
+      "security_intent": "A versioned tag passes the tag check and still fails the digest check.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/docker/docker-tagged-recent-image-passes/inspect.json",
+          "fixtures/docker/docker-tagged-recent-image-passes/image.json",
+          "fixtures/docker/docker-tagged-recent-image-passes/info.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-IMG-001",
+            "status": "pass",
+            "reason": "The tag is explicit."
+          },
+          {
+            "id": "AMMIT-IMG-002",
+            "status": "fail",
+            "reason": "The reference has no digest."
+          },
+          {
+            "id": "AMMIT-IMG-003",
+            "status": "pass",
+            "reason": "The image is one day old."
+          },
+          {
+            "id": "AMMIT-RES-001",
+            "status": "pass",
+            "reason": "A PID limit is set."
+          },
+          {
+            "id": "AMMIT-RES-003",
+            "status": "pass",
+            "reason": "A memory limit is set."
+          },
+          {
+            "id": "AMMIT-CAP-003",
+            "status": "pass",
+            "reason": "All capabilities are dropped."
+          }
+        ],
+        "coverage": "complete",
+        "attack_paths": 0
+      },
+      "references": [
+        "https://docs.docker.com/build/building/best-practices/#pin-base-image-versions"
+      ]
+    },
+    {
+      "id": "podman-host-facts-reach-container-rules",
+      "description": "Podman container with no AppArmor profile on a host that supports AppArmor.",
+      "source": "podman",
+      "security_intent": "Host facts in a snapshot are used by container rules, and the Podman IPC default is not a finding.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/podman/podman-host-facts-reach-container-rules/inspect.json",
+          "fixtures/podman/podman-host-facts-reach-container-rules/image.json",
+          "fixtures/podman/podman-host-facts-reach-container-rules/info.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-SECOPT-007",
+            "status": "fail",
+            "reason": "AppArmor is available but no profile is set."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0,
+        "absent": [
+          "AMMIT-NS-008"
+        ]
+      },
+      "must_not_happen": [
+        "A rule with complete evidence returns nothing"
+      ],
+      "references": [
+        "https://docs.podman.io/en/latest/markdown/podman-run.1.html"
+      ]
+    },
+    {
+      "id": "compose-api-socket-is-engine-control",
+      "description": "Service that sets use_api_socket and no explicit socket mount.",
+      "source": "compose",
+      "security_intent": "A declared engine socket is evaluated as the bind mount that Compose creates.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/compose/compose-api-socket-is-engine-control/config.json"
+        ],
+        "target": "ci",
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-MOUNT-001",
+            "status": "fail",
+            "reason": "Compose mounts the engine socket."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 2
+      },
+      "must_not_happen": [
+        "use_api_socket is ignored because volumes is empty"
+      ],
+      "references": [
+        "https://github.com/compose-spec/compose-spec/blob/main/spec.md#use_api_socket"
+      ]
+    },
+    {
+      "id": "compose-privileged-hook-and-joined-network",
+      "description": "Unprivileged service with a privileged post_start hook and another service's network.",
+      "source": "compose",
+      "security_intent": "A privileged hook is reported even though the service is not privileged.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/compose/compose-privileged-hook-and-joined-network/config.json"
+        ],
+        "target": "api",
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-PRIV-002",
+            "status": "fail",
+            "reason": "The post_start hook is privileged."
+          },
+          {
+            "id": "AMMIT-PRIV-001",
+            "status": "pass",
+            "reason": "The service is not privileged."
+          },
+          {
+            "id": "AMMIT-NS-007",
+            "status": "fail",
+            "reason": "The network is joined to a service."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0
+      },
+      "references": [
+        "https://github.com/compose-spec/compose-spec/blob/main/spec.md#post_start"
+      ]
+    },
+    {
+      "id": "compose-inherited-command-keeps-environment-findings",
+      "description": "Service with a debugger in NODE_OPTIONS and a command from the image.",
+      "source": "compose",
+      "security_intent": "An unknown command does not hide a risk seen in the environment.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/compose/compose-inherited-command-keeps-environment-findings/config.json"
+        ],
+        "target": "web",
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-ENV-006",
+            "status": "fail",
+            "reason": "The inspector binds to all interfaces."
+          },
+          {
+            "id": "AMMIT-ENV-004",
+            "status": "fail",
+            "reason": "Git certificate checks are off."
+          },
+          {
+            "id": "AMMIT-CMD-002",
+            "status": "unknown",
+            "reason": "The command is in the image."
+          },
+          {
+            "id": "AMMIT-CMD-003",
+            "status": "unknown",
+            "reason": "The command is in the image."
+          },
+          {
+            "id": "AMMIT-PRIV-002",
+            "status": "pass",
+            "reason": "The hook is not privileged."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0
+      },
+      "must_not_happen": [
+        "An inherited command is reported as a pass"
+      ],
+      "references": [
+        "https://nodejs.org/en/learn/getting-started/debugging"
+      ]
+    },
+    {
+      "id": "kubernetes-privileged-sibling-and-placement",
+      "description": "Hardened container in the default namespace with a privileged init container and a blanket toleration.",
+      "source": "kubernetes",
+      "security_intent": "Pod-level risks are visible when auditing one container.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/kubernetes/kubernetes-privileged-sibling-and-placement/pod.json"
+        ],
+        "target": "kubernetes://default/sidecar/app",
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-K8S-007",
+            "status": "fail",
+            "reason": "The init container is privileged."
+          },
+          {
+            "id": "AMMIT-K8S-008",
+            "status": "fail",
+            "reason": "The namespace is default."
+          },
+          {
+            "id": "AMMIT-K8S-009",
+            "status": "fail",
+            "reason": "The toleration matches every taint."
+          },
+          {
+            "id": "AMMIT-PRIV-001",
+            "status": "pass",
+            "reason": "The audited container is not privileged."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0
+      },
+      "must_not_happen": [
+        "The hardened container is reported as privileged itself"
+      ],
+      "references": [
+        "https://kubernetes.io/docs/concepts/security/pod-security-standards/",
+        "https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/"
+      ]
+    },
+    {
+      "id": "kubernetes-ordinary-tolerations-pass",
+      "description": "Pod with the default not-ready toleration and tolerations that do not match the control-plane taint.",
+      "source": "kubernetes",
+      "security_intent": "Tolerations are matched on key, value and effect.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/kubernetes/kubernetes-ordinary-tolerations-pass/pod.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-K8S-007",
+            "status": "pass",
+            "reason": "The Pod has one container."
+          },
+          {
+            "id": "AMMIT-K8S-008",
+            "status": "pass",
+            "reason": "The namespace is not default."
+          },
+          {
+            "id": "AMMIT-K8S-009",
+            "status": "pass",
+            "reason": "No toleration matches the taint."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0
+      },
+      "must_not_happen": [
+        "Tolerations added by Kubernetes to every Pod are reported"
+      ],
+      "references": [
+        "https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/"
+      ]
     }
   ]
 }

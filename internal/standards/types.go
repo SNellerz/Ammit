@@ -77,6 +77,8 @@ func ForRule(id string) []Mapping {
 		return []Mapping{mapping("Kubernetes Pod Security Standards", "baseline", "HostPath Volumes", "HostPath volumes are forbidden.")}
 	case "AMMIT-K8S-006":
 		return []Mapping{mapping("Kubernetes Pod Security Standards", "baseline", "HostProcess", "Privileged access to the Windows node is disallowed.")}
+	case "AMMIT-K8S-007":
+		return []Mapping{mapping("Kubernetes Pod Security Standards", "baseline", "Privileged Containers", "The check covers every container in the Pod.")}
 	default:
 		return nil
 	}

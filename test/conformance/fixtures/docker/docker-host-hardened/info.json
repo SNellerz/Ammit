@@ -1,0 +1,22 @@
+{
+  "ServerVersion": "synthetic",
+  "SecurityOptions": [
+    "name=seccomp,profile=builtin",
+    "name=rootless",
+    "name=userns",
+    "name=cgroupns"
+  ],
+  "CgroupVersion": "2",
+  "CgroupDriver": "systemd",
+  "DefaultRuntime": "runc",
+  "Runtimes": {
+    "runc": {
+      "path": "runc"
+    }
+  },
+  "LiveRestoreEnabled": true,
+  "Swarm": {
+    "LocalNodeState": "inactive"
+  },
+  "Warnings": null
+}

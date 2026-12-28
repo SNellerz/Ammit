@@ -41,6 +41,7 @@ const sidebars = {
           label: 'Privileges and identity',
           items: [
             'checks/AMMIT-PRIV-001',
+            'checks/AMMIT-PRIV-002',
             'checks/AMMIT-USER-001',
             'checks/AMMIT-USER-002',
             'checks/AMMIT-CAP-001',
@@ -52,7 +53,8 @@ const sidebars = {
             'checks/AMMIT-NS-003',
             'checks/AMMIT-NS-005',
             'checks/AMMIT-NS-006',
-            'checks/AMMIT-NS-007'
+            'checks/AMMIT-NS-007',
+            'checks/AMMIT-NS-008'
           ]
         },
         {
@@ -65,7 +67,8 @@ const sidebars = {
             'checks/AMMIT-SECOPT-004',
             'checks/AMMIT-SECOPT-005',
             'checks/AMMIT-SECOPT-006',
-            'checks/AMMIT-SECOPT-007'
+            'checks/AMMIT-SECOPT-007',
+            'checks/AMMIT-SECOPT-008'
           ]
         },
         {
@@ -74,6 +77,7 @@ const sidebars = {
           items: [
             'checks/AMMIT-MOUNT-001',
             'checks/AMMIT-MOUNT-010',
+            'checks/AMMIT-MOUNT-011',
             'checks/AMMIT-DEV-001',
             'checks/AMMIT-DEV-002',
             'checks/AMMIT-DEV-003',
@@ -103,11 +107,17 @@ const sidebars = {
             'checks/AMMIT-RES-002',
             'checks/AMMIT-RES-003',
             'checks/AMMIT-RES-004',
+            'checks/AMMIT-RES-005',
             'checks/AMMIT-LOG-001',
             'checks/AMMIT-ENV-001',
             'checks/AMMIT-ENV-002',
             'checks/AMMIT-ENV-003',
+            'checks/AMMIT-ENV-004',
+            'checks/AMMIT-ENV-005',
+            'checks/AMMIT-ENV-006',
             'checks/AMMIT-CMD-001',
+            'checks/AMMIT-CMD-002',
+            'checks/AMMIT-CMD-003',
             'checks/AMMIT-IMG-001',
             'checks/AMMIT-IMG-002',
             'checks/AMMIT-IMG-003',
@@ -123,7 +133,10 @@ const sidebars = {
             'checks/AMMIT-K8S-003',
             'checks/AMMIT-K8S-004',
             'checks/AMMIT-K8S-005',
-            'checks/AMMIT-K8S-006'
+            'checks/AMMIT-K8S-006',
+            'checks/AMMIT-K8S-007',
+            'checks/AMMIT-K8S-008',
+            'checks/AMMIT-K8S-009'
           ]
         },
         {
@@ -138,7 +151,8 @@ const sidebars = {
             'checks/AMMIT-HOST-006',
             'checks/AMMIT-HOST-007',
             'checks/AMMIT-HOST-008',
-            'checks/AMMIT-HOST-009'
+            'checks/AMMIT-HOST-009',
+            'checks/AMMIT-HOST-010'
           ]
         }
       ]

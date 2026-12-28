@@ -1,0 +1,53 @@
+{
+  "Id": "481ba4019c9d2710c3386537382592c093ef02bf5b056c30237b3d92b0e19a1d",
+  "Name": "/weak",
+  "Created": "2026-01-01T00:00:00Z",
+  "AppArmorProfile": "",
+  "State": {
+    "Status": "running",
+    "Running": true
+  },
+  "Image": "sha256:ba02c8774abd217df0b14085e94e8229ca0b5bf172497c75a3957afcd1801fe4",
+  "Config": {
+    "Image": "synthetic/weak:latest",
+    "User": "",
+    "Env": [
+      "MODE=synthetic"
+    ]
+  },
+  "HostConfig": {
+    "Privileged": false,
+    "NetworkMode": "container:peer",
+    "PidMode": "",
+    "IpcMode": "host",
+    "UTSMode": "host",
+    "UsernsMode": "host",
+    "CgroupnsMode": "private",
+    "CapAdd": [
+      "ALL",
+      "NET_RAW"
+    ],
+    "CapDrop": null,
+    "SecurityOpt": null,
+    "ReadonlyRootfs": false,
+    "PidsLimit": null,
+    "Memory": 0,
+    "NanoCpus": 0,
+    "CpuPeriod": 0,
+    "CpuQuota": 0,
+    "PortBindings": {},
+    "Devices": [],
+    "DeviceCgroupRules": null,
+    "PublishAllPorts": true,
+    "ExtraHosts": null,
+    "LogConfig": {
+      "Type": "json-file",
+      "Config": {}
+    },
+    "Runtime": "custom",
+    "MaskedPaths": [],
+    "ReadonlyPaths": [],
+    "OomKillDisable": true
+  },
+  "Mounts": []
+}

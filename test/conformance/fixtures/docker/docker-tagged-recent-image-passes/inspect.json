@@ -1,0 +1,57 @@
+{
+  "Id": "2ea11021a75aa53abe49adaef5da56fa6b05c1fe1c9d66fa5fe744ad906f9f64",
+  "Name": "/tagged",
+  "Created": "2026-01-01T00:00:00Z",
+  "AppArmorProfile": "docker-default",
+  "State": {
+    "Status": "running",
+    "Running": true
+  },
+  "Image": "sha256:1d50b3319c18b1c0076b66efd5af7687b8d228891d9cc560e3fca242ed2461b4",
+  "Config": {
+    "Image": "synthetic/tagged:1.4.2",
+    "User": "10001:10001",
+    "Env": [
+      "MODE=synthetic"
+    ]
+  },
+  "HostConfig": {
+    "Privileged": false,
+    "NetworkMode": "synthetic-net",
+    "PidMode": "",
+    "IpcMode": "private",
+    "UTSMode": "",
+    "UsernsMode": "",
+    "CgroupnsMode": "private",
+    "CapAdd": null,
+    "CapDrop": [
+      "ALL"
+    ],
+    "SecurityOpt": [
+      "no-new-privileges:true"
+    ],
+    "ReadonlyRootfs": true,
+    "PidsLimit": 64,
+    "Memory": 67108864,
+    "NanoCpus": 500000000,
+    "CpuPeriod": 0,
+    "CpuQuota": 0,
+    "PortBindings": {},
+    "Devices": [],
+    "DeviceCgroupRules": null,
+    "PublishAllPorts": false,
+    "ExtraHosts": null,
+    "LogConfig": {
+      "Type": "json-file",
+      "Config": {}
+    },
+    "Runtime": "runc",
+    "MaskedPaths": [
+      "/proc/kcore"
+    ],
+    "ReadonlyPaths": [
+      "/proc/sys"
+    ]
+  },
+  "Mounts": []
+}

@@ -1,0 +1,67 @@
+{
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+    "name": "placed",
+    "namespace": "synthetic",
+    "uid": "00000000-0000-4000-8000-000000000001"
+  },
+  "spec": {
+    "tolerations": [
+      {
+        "key": "node.kubernetes.io/not-ready",
+        "operator": "Exists",
+        "effect": "NoExecute"
+      },
+      {
+        "operator": "Exists",
+        "effect": "NoExecute"
+      },
+      {
+        "key": "node-role.kubernetes.io/control-plane",
+        "operator": "Equal",
+        "value": "other",
+        "effect": "NoSchedule"
+      }
+    ],
+    "containers": [
+      {
+        "name": "app",
+        "image": "synthetic/placed@sha256:7d2534ffa34c68ff761b8db2228343b7328d6188459b26e6eefadc3fa15570f8",
+        "command": [
+          "/app"
+        ],
+        "securityContext": {
+          "allowPrivilegeEscalation": false,
+          "readOnlyRootFilesystem": true,
+          "runAsNonRoot": true,
+          "runAsUser": 10001,
+          "runAsGroup": 10001,
+          "capabilities": {
+            "drop": [
+              "ALL"
+            ]
+          }
+        },
+        "resources": {
+          "limits": {
+            "memory": "64Mi"
+          }
+        }
+      }
+    ]
+  },
+  "status": {
+    "phase": "Running",
+    "containerStatuses": [
+      {
+        "name": "app",
+        "image": "synthetic/placed@sha256:7d2534ffa34c68ff761b8db2228343b7328d6188459b26e6eefadc3fa15570f8",
+        "imageID": "synthetic/placed@sha256:7d2534ffa34c68ff761b8db2228343b7328d6188459b26e6eefadc3fa15570f8",
+        "containerID": "containerd://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ready": true,
+        "restartCount": 0
+      }
+    ]
+  }
+}

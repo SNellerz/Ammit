@@ -103,7 +103,8 @@ func ConvertDocker(inspection *docker.Inspection, info *docker.Info, image *dock
 			observed("host.experimental", info.ExperimentalBuild, "docker /info"),
 			observed("host.insecure_registries", info.RegistryConfig.InsecureRegistryCIDRs, "docker /info"),
 			observed("host.swarm_state", info.Swarm.LocalNodeState, "docker /info"),
-			observed("host.api_exposure", len(info.Warnings), "docker /info"))
+			observed("host.api_exposure", len(info.Warnings), "docker /info"),
+			observed("host.resource_controls", len(info.Warnings), "docker /info"))
 	} else {
 		detail := "Docker daemon info is unavailable"
 		if options.InfoError != nil {
@@ -118,7 +119,8 @@ func ConvertDocker(inspection *docker.Inspection, info *docker.Info, image *dock
 			unavailable("host.experimental", detail),
 			unavailable("host.insecure_registries", detail),
 			unavailable("host.swarm_state", detail),
-			unavailable("host.api_exposure", detail))
+			unavailable("host.api_exposure", detail),
+			unavailable("host.resource_controls", detail))
 	}
 
 	normalizedImage := (*snapshot.Image)(nil)
@@ -224,7 +226,7 @@ func dockerWorkload(inspection *docker.Inspection) *snapshot.Workload {
 			MemoryBytes: inspection.HostConfig.Memory,
 			NanoCPUs: cpuLimit(inspection.HostConfig.NanoCpus,
 				inspection.HostConfig.CPUQuota, inspection.HostConfig.CPUPeriod),
-			PIDs: inspection.HostConfig.PidsLimit,
+			PIDs: inspection.HostConfig.PidsLimit, OOMScoreAdjust: inspection.HostConfig.OomScoreAdj,
 		},
 		Command: secrets.MaskArgs(command), CommandCredential: secrets.HasCredentialArgs(command),
 		PrimaryGroup: primaryGroup(inspection.Config.User), SupplementalGroups: append([]string(nil), inspection.HostConfig.GroupAdd...),
@@ -276,6 +278,7 @@ func dockerWorkloadObservations(inspection *docker.Inspection) []snapshot.Observ
 		observed("workload.resources.pids", inspection.HostConfig.PidsLimit, source),
 		observed("workload.resources.memory", inspection.HostConfig.Memory, source),
 		observed("workload.resources.oom_kill", inspection.HostConfig.OomKillDisable, source),
+		observed("workload.resources.oom_score", inspection.HostConfig.OomScoreAdj, source),
 		observed("workload.resources.cpu", cpuLimit(inspection.HostConfig.NanoCpus,
 			inspection.HostConfig.CPUQuota, inspection.HostConfig.CPUPeriod), source),
 		observed("workload.environment", len(inspection.Config.Env), source),
@@ -331,12 +334,9 @@ func redactEnvironment(values []string) []string {
 	out := make([]string, 0, len(values))
 	for _, value := range values {
 		key, content, found := strings.Cut(value, "=")
-		if found && secrets.SensitiveKey(key) {
-			value = key + "=[REDACTED]"
-		} else if !found {
-			content = ""
+		if found {
+			value = key + "=" + environmentValue(key, content).Value
 		}
-		_ = content
 		out = append(out, value)
 	}
 	return out
