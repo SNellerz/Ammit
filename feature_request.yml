@@ -1,0 +1,47 @@
+name: Rule or feature request
+description: Suggest a new security check, source, output format, or command.
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: type
+    attributes:
+      label: What are you suggesting?
+      options:
+        - New security rule
+        - New source or runtime
+        - Output, automation, or MCP
+        - Documentation
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does it solve?
+      description: For a rule, describe the risk and what an attacker could do.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What should ammit do?
+      description: For a rule, include a risky example and a safe one, using made-up values.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Where is the evidence?
+      description: For a rule, name the setting or API field that shows the risk. ammit is read-only and cannot run commands in a container.
+  - type: textarea
+    id: references
+    attributes:
+      label: References
+      description: Vendor documentation or standards. Mappings show related controls, not compliance.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched existing issues and the [security checks](https://snellerz.github.io/Ammit/checks/).
+          required: true
