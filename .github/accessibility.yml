@@ -1,0 +1,30 @@
+name: Accessibility barrier
+description: Something in ammit or its documentation is hard or impossible for you to use.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        You do not need to know the technical cause. See the [accessibility statement](https://github.com/SNellerz/Ammit/blob/main/ACCESSIBILITY.md) for known problems.
+  - type: input
+    id: location
+    attributes:
+      label: Page or command
+      placeholder: https://snellerz.github.io/Ammit/quickstart or `ammit audit`
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What were you trying to do, and what got in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Your setup
+      description: If you are happy to share it, name your browser or terminal and any assistive technology. Issues are public.
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: What would work better for you?
