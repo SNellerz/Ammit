@@ -54,6 +54,7 @@ var sensitivePaths = []sensitivePath{
 	{path: "/run/podman/podman.sock", reason: "grants control of Podman = root on host", alwaysCritical: true},
 	{path: "/run/crio/crio.sock", reason: "grants control of CRI-O = root on host", alwaysCritical: true},
 	{path: "/run/k3s/containerd/containerd.sock", reason: "grants control of the k3s containerd daemon = root on host", alwaysCritical: true},
+	{path: "/run/cri-dockerd.sock", reason: "grants control of the CRI runtime = root on host", alwaysCritical: true},
 	{path: "/", reason: "host root filesystem mounted into container", exactOnly: true},
 	{path: "/etc/shadow", reason: "host password hashes exposed", alwaysCritical: true},
 	{path: "/etc/sudoers", reason: "host sudo policy exposed"},

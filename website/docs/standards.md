@@ -15,11 +15,16 @@ Mappings identify related controls and include review confidence. They do not cl
 | `AMMIT-DEV-003` | CIS Docker Benchmark | 1.7 | 5.6 | `medium` |
 | `AMMIT-DEV-004` | CIS Docker Benchmark | 1.7 | 5.6 | `medium` |
 | `AMMIT-ENV-001` | OWASP Container Security Cheat Sheet | current | Secrets management | `medium` |
+| `AMMIT-ENV-003` | OWASP Kubernetes Security Cheat Sheet | current | Secrets management | `medium` |
 | `AMMIT-FS-001` | CIS Docker Benchmark | 1.7 | 5.12 | `medium` |
 | `AMMIT-FS-002` | CIS Docker Benchmark | 1.7 | 5.12 | `medium` |
 | `AMMIT-IMG-001` | SLSA Supply Chain | 1.0 | Build provenance and immutable inputs | `medium` |
 | `AMMIT-IMG-002` | SLSA Supply Chain | 1.0 | Build provenance and immutable inputs | `medium` |
 | `AMMIT-IMG-003` | SLSA Supply Chain | 1.0 | Build provenance and immutable inputs | `medium` |
+| `AMMIT-K8S-001` | OWASP Kubernetes Security Cheat Sheet | current | Service account tokens | `medium` |
+| `AMMIT-K8S-003` | Kubernetes Pod Security Standards | restricted | Seccomp | `medium` |
+| `AMMIT-K8S-005` | Kubernetes Pod Security Standards | baseline | HostPath Volumes | `medium` |
+| `AMMIT-K8S-006` | Kubernetes Pod Security Standards | baseline | HostProcess | `medium` |
 | `AMMIT-MOUNT-001` | CIS Docker Benchmark | 1.7 | 5.5 | `medium` |
 | `AMMIT-MOUNT-010` | CIS Docker Benchmark | 1.7 | 5.5 | `medium` |
 | `AMMIT-NET-001` | CIS Docker Benchmark | 1.7 | 5.9 | `medium` |

@@ -152,7 +152,11 @@ func rulePage(rule scan.Rule) []byte {
 	var b strings.Builder
 	fmt.Fprintf(&b, "---\nid: %s\ntitle: %s\n---\n\n", rule.ID, yamlQuote(rule.Title))
 	fmt.Fprintf(&b, "# %s — %s\n\n", rule.ID, rule.Title)
-	fmt.Fprintf(&b, "- **Name:** `%s`\n- **Area:** `%s`\n- **Default severity:** `%s`\n\n", rule.Name, rule.Area, rule.Severity)
+	fmt.Fprintf(&b, "- **Name:** `%s`\n- **Area:** `%s`\n- **Default severity:** `%s`\n", rule.Name, rule.Area, rule.Severity)
+	if sources := rule.SourceNames(); len(sources) > 0 {
+		fmt.Fprintf(&b, "- **Sources:** `%s`\n", strings.Join(sources, "`, `"))
+	}
+	b.WriteString("\n")
 	fmt.Fprintf(&b, "## What it checks\n\n%s\n\n", rule.Description)
 	fmt.Fprintf(&b, "## Why it matters\n\n%s\n\n", rule.Rationale)
 	fmt.Fprint(&b, "## Remediation\n\n", rule.Remediation.Text, "\n\n")

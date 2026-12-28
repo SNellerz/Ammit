@@ -1,0 +1,1 @@
+{"architecture":"amd64","config":{"Cmd":["--api-token=canary-not-a-secret"],"Entrypoint":["serve"],"Env":["UPSTREAM=redis://:canary-not-a-secret@cache.invalid/0"],"User":"10001:0"},"created":"2026-01-01T00:00:00Z","os":"linux","rootfs":{"diff_ids":[],"type":"layers"}}

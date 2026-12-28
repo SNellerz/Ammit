@@ -1,0 +1,96 @@
+{
+  "status": {
+    "id": "708642b29deee4eaffaf6f56ab7266f11c29e87e622501e24799bd89efa51904",
+    "metadata": {
+      "attempt": 0,
+      "name": "devall"
+    },
+    "image": {
+      "image": "synthetic/devall@sha256:ad6b6eda4eb89527598e04e72a7304f381d28223abfe8d25cd2bbfeb3a8982fb"
+    },
+    "imageRef": "synthetic/devall@sha256:ad6b6eda4eb89527598e04e72a7304f381d28223abfe8d25cd2bbfeb3a8982fb",
+    "state": "CONTAINER_RUNNING",
+    "labels": {}
+  },
+  "info": {
+    "runtimeType": "io.containerd.runc.v2",
+    "runtimeSpec": {
+      "ociVersion": "1.2.0",
+      "process": {
+        "user": {
+          "uid": 10001,
+          "gid": 0
+        },
+        "args": [
+          "/app"
+        ],
+        "env": [
+          "MODE=synthetic"
+        ],
+        "cwd": "/",
+        "capabilities": {
+          "bounding": [
+            "CAP_CHOWN",
+            "CAP_DAC_OVERRIDE",
+            "CAP_FSETID",
+            "CAP_FOWNER",
+            "CAP_MKNOD",
+            "CAP_NET_RAW",
+            "CAP_SETGID",
+            "CAP_SETUID",
+            "CAP_SETFCAP",
+            "CAP_SETPCAP",
+            "CAP_NET_BIND_SERVICE",
+            "CAP_SYS_CHROOT",
+            "CAP_KILL",
+            "CAP_AUDIT_WRITE"
+          ]
+        }
+      },
+      "root": {
+        "path": "rootfs",
+        "readonly": true
+      },
+      "mounts": [],
+      "linux": {
+        "namespaces": [
+          {
+            "type": "pid"
+          },
+          {
+            "type": "network"
+          },
+          {
+            "type": "ipc"
+          },
+          {
+            "type": "uts"
+          },
+          {
+            "type": "mount"
+          },
+          {
+            "type": "cgroup"
+          },
+          {
+            "type": "user"
+          }
+        ],
+        "maskedPaths": [
+          "/proc/kcore"
+        ],
+        "readonlyPaths": [
+          "/proc/sys"
+        ],
+        "resources": {
+          "devices": [
+            {
+              "allow": true,
+              "access": "rwm"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

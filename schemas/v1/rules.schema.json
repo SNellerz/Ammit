@@ -81,6 +81,12 @@
             ],
             "type": "string"
           },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "standards": {
             "items": {
               "additionalProperties": false,

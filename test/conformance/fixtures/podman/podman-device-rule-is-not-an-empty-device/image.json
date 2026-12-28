@@ -1,0 +1,14 @@
+{
+  "Id": "sha256:5017133fdc0a9bbba5d2bb1be9e45a3cbf7c40f50b1d2c474bb5e238ad7a1c61",
+  "RepoTags": [],
+  "RepoDigests": [
+    "synthetic/pod@sha256:d364a84bd198cc30b7de04d03c9f06cbe7b01030f82a488358db4414e22b029d"
+  ],
+  "Created": "2026-01-01T00:00:00Z",
+  "Architecture": "amd64",
+  "Os": "linux",
+  "Config": {
+    "User": "10001:10001",
+    "Env": []
+  }
+}

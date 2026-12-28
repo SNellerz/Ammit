@@ -1,0 +1,18 @@
+{
+  "name": "synthetic-project",
+  "services": {
+    "job": {
+      "image": "synthetic/job@sha256:efb603e86ebc90f2be5b8d47e58a1605e535de2ebbb4089245658d5f043405b6",
+      "entrypoint": [
+        "migrate"
+      ],
+      "command": [
+        "--dsn",
+        "postgres://app:canary-not-a-secret@db.invalid/app"
+      ],
+      "user": "10001:10001",
+      "network_mode": "bridge",
+      "cpus": 1
+    }
+  }
+}

@@ -66,6 +66,7 @@ func catalogRule(rule scan.Rule) ruleCatalogEntry {
 		Remediation: rule.Remediation,
 		Inputs:      append([]scan.InputRequirement(nil), rule.Inputs...),
 		Standards:   append([]standards.Mapping(nil), rule.Standards...),
+		Sources:     rule.SourceNames(),
 	}
 }
 
@@ -312,7 +313,9 @@ func (s *session) collectScanDetailed(opts scanRunOptions) (scanReport, []scan.F
 			imageErr = err
 		}
 	}
-	report := scan.Run(&scan.Target{Inspection: s.ins, Info: daemonInfo, Image: image}, scan.RunOptions{
+	report := scan.Run(&scan.Target{
+		Inspection: s.ins, Info: daemonInfo, Image: image, Workload: source.DockerWorkload(s.ins),
+	}, scan.RunOptions{
 		IncludePass: opts.IncludePass, ImageMaxAge: s.imageMaxAge,
 	})
 	activeFindings, findings := applyPolicy(s.name(), report.Findings, opts)
@@ -526,6 +529,9 @@ func collectSnapshotAudit(snap snapshot.Snapshot, opts scanRunOptions) auditRepo
 			CgroupPermissions string `json:"CgroupPermissions"`
 		}, 0, len(snap.Workload.Devices))
 		for _, device := range snap.Workload.Devices {
+			if device.HostPath == "" {
+				continue // A cgroup rule, evaluated by AMMIT-DEV-005.
+			}
 			inspection.HostConfig.Devices = append(inspection.HostConfig.Devices, struct {
 				PathOnHost        string `json:"PathOnHost"`
 				PathInContainer   string `json:"PathInContainer"`
@@ -545,7 +551,9 @@ func collectSnapshotAudit(snap snapshot.Snapshot, opts scanRunOptions) auditRepo
 		image.Config.Env = append([]string(nil), snap.Image.Environment...)
 		image.Config.Labels = copyStringMap(snap.Image.Labels)
 	}
-	result := scan.Run(&scan.Target{Inspection: inspection, Image: image, Source: snap.Target.Kind}, scan.RunOptions{
+	result := scan.Run(&scan.Target{
+		Inspection: inspection, Image: image, Source: snap.Target.Kind, Workload: snap.Workload,
+	}, scan.RunOptions{
 		IncludePass: opts.IncludePass, ImageMaxAge: opts.ImageMaxAge, Now: snap.Provenance.CollectedAt,
 	})
 	active, visible := applyPolicy(snap.Target.Name, withUnknowns(result.Findings, snap), opts)

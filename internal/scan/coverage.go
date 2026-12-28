@@ -21,6 +21,9 @@ func UnknownFindings(snap snapshot.Snapshot) []Finding {
 		if snap.Workload == nil && rule.Area != "HOST" {
 			continue
 		}
+		if !rule.AppliesTo(snap.Target.Kind) {
+			continue
+		}
 		missing := make([]string, 0, len(rule.Inputs))
 		details := make([]string, 0, len(rule.Inputs))
 		for _, requirement := range rule.Inputs {

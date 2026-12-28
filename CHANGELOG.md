@@ -13,9 +13,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   keyless signatures, SLSA provenance, multi-architecture GHCR images, an
   integrity-checking installer, and a Homebrew formula template.
 - `ammit version --format json` build metadata.
+- Fifteen rules: `CMD-001`, `DEV-005`, `ENV-002`, `ENV-003`, `HOST-009`,
+  `K8S-001` to `K8S-006`, `NET-005`, `NET-006`, `RES-004`, and `USER-002`.
+- Rules can be limited to the sources they apply to; `ammit rules` lists them.
+- Twenty conformance cases for the new rules and evidence.
 
 ### Changed
 
+- Ruleset `2026.12.1`. New findings such as `NET-005` and `RES-004` can change
+  verdicts and `--fail-on` results for containers that passed before.
 - The container image runs as an unprivileged UID.
 - CVE scanning targets the immutable image ID of the running container.
 - The MCP tools no longer accept `kubeconfig` or `endpoint`; pass
@@ -30,6 +36,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- containerd capabilities beyond the default set are reported; previously a
+  container with `CAP_SYS_ADMIN` produced no finding.
+- Compose logging, sysctl, cgroup namespace, CPU, and device cgroup settings are
+  evaluated instead of being read and dropped.
+- Kubernetes sysctls, `procMount`, and the `spc_t` SELinux type are evaluated.
+- `ENV-001` no longer reports `*_FILE` variables, which hold a path.
+- Attack paths recognise the k3s and cri-dockerd sockets.
 - A target starting with `-` can no longer be passed to `kubectl` as a flag.
 - `config` and `get-config` mask credentials in URLs and command arguments.
 - `verify-remediation` no longer reports findings hidden by a severity filter,

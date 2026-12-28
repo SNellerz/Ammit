@@ -67,6 +67,16 @@ func ForRule(id string) []Mapping {
 		return []Mapping{
 			mapping("OWASP Container Security Cheat Sheet", "current", "Secrets management", "Do not expose secrets through environment inspection."),
 		}
+	case "AMMIT-ENV-003":
+		return []Mapping{mapping("OWASP Kubernetes Security Cheat Sheet", "current", "Secrets management", "Prefer mounted secrets to environment variables.")}
+	case "AMMIT-K8S-001":
+		return []Mapping{mapping("OWASP Kubernetes Security Cheat Sheet", "current", "Service account tokens", "Disable automounting when the workload does not call the API.")}
+	case "AMMIT-K8S-003":
+		return []Mapping{mapping("Kubernetes Pod Security Standards", "restricted", "Seccomp", "The profile must be set explicitly.")}
+	case "AMMIT-K8S-005":
+		return []Mapping{mapping("Kubernetes Pod Security Standards", "baseline", "HostPath Volumes", "HostPath volumes are forbidden.")}
+	case "AMMIT-K8S-006":
+		return []Mapping{mapping("Kubernetes Pod Security Standards", "baseline", "HostProcess", "Privileged access to the Windows node is disallowed.")}
 	default:
 		return nil
 	}

@@ -58,6 +58,14 @@ type composeService struct {
 	VolumesFrom     []string           `json:"volumes_from"`
 	MemoryLimit     string             `json:"mem_limit"`
 	PIDsLimit       *int64             `json:"pids_limit"`
+	CPUs            json.RawMessage    `json:"cpus"`
+	CPUQuota        int64              `json:"cpu_quota"`
+	CPUPeriod       int64              `json:"cpu_period"`
+	Cgroup          string             `json:"cgroup"`
+	DeviceCgroup    []string           `json:"device_cgroup_rules"`
+	GroupAdd        []string           `json:"group_add"`
+	Command         []string           `json:"command"`
+	Entrypoint      []string           `json:"entrypoint"`
 }
 
 type composeVolume struct {
@@ -87,9 +95,9 @@ type composeDeploy struct {
 }
 
 type composeResources struct {
-	Memory    string `json:"memory"`
-	NanoCPUs  string `json:"nano_cpus"`
-	PIDsLimit int64  `json:"pids"`
+	Memory    string          `json:"memory"`
+	CPUs      json.RawMessage `json:"cpus"`
+	PIDsLimit int64           `json:"pids"`
 }
 
 type composeLogging struct {
@@ -205,6 +213,23 @@ func (c *ComposeCollector) snapshot(target snapshot.TargetRef, project string, s
 	if service.UserNSMode != "" {
 		namespaces["user"] = service.UserNSMode
 	}
+	if service.Cgroup != "" {
+		namespaces["cgroup"] = service.Cgroup
+	}
+	for _, rule := range service.DeviceCgroup {
+		devices = append(devices, snapshot.Device{CgroupRule: rule})
+	}
+	sysctls := composeStringMap(service.Sysctls)
+	command := append(append([]string(nil), service.Entrypoint...), service.Command...)
+	cpus := composeCPUs(service.CPUs)
+	if cpus == 0 {
+		cpus = composeCPUs(service.Deploy.Resources.Limits.CPUs)
+	}
+	cpus = cpuLimit(cpus, service.CPUQuota, service.CPUPeriod)
+	group := ""
+	if service.User != "" {
+		group = primaryGroup(service.User)
+	}
 	pids := service.Deploy.Resources.Limits.PIDsLimit
 	if service.PIDsLimit != nil {
 		pids = *service.PIDsLimit
@@ -226,9 +251,13 @@ func (c *ComposeCollector) snapshot(target snapshot.TargetRef, project string, s
 		ExtraHosts: extraHosts, Environment: env,
 		Resources: snapshot.ResourceLimits{
 			MemoryBytes: parseComposeBytes(memoryLimit),
-			NanoCPUs:    parseComposeNanoCPUs(service.Deploy.Resources.Limits.NanoCPUs),
+			NanoCPUs:    cpus,
 			PIDs:        pidLimit,
 		},
+		LogDriver: service.Logging.Driver, Sysctls: sysctls, PublishAllPorts: service.PublishAllPorts,
+		AppArmorProfile: appArmorProfile(service.SecurityOpt),
+		Command:         secrets.MaskArgs(command), CommandCredential: secrets.HasCredentialArgs(command),
+		PrimaryGroup: group, SupplementalGroups: append([]string(nil), service.GroupAdd...),
 	}
 	observations := []snapshot.Observation{
 		composeObserved("workload.identity", workload.Identity),
@@ -250,7 +279,12 @@ func (c *ComposeCollector) snapshot(target snapshot.TargetRef, project string, s
 		composeObserved("workload.publish_all_ports", service.PublishAllPorts),
 		composeObserved("workload.extra_hosts", len(extraHosts)),
 		composeObserved("workload.log_driver", service.Logging.Driver),
-		composeObserved("workload.sysctls", service.Sysctls != nil),
+		composeObserved("workload.sysctls", len(sysctls)),
+		composeObserved("workload.device_cgroup_rules", len(service.DeviceCgroup)),
+		composeObserved("workload.resources.cpu", cpus),
+		composeCommandObservation(service.Entrypoint, service.Command),
+		groupObservation(service.User, group, service.GroupAdd, "docker compose config --format json"),
+		composeUnsupported("host.api_exposure"),
 		composeObserved("workload.apparmor_profile", appArmorProfile(service.SecurityOpt)),
 		composeUnavailable("workload.masked_paths", "Compose config does not expose runtime masked paths"),
 		composeUnavailable("workload.readonly_paths", "Compose config does not expose runtime read-only paths"),
@@ -326,13 +360,7 @@ func normalizeComposeEnvironment(values map[string]*string) []snapshot.Environme
 		if values[key] != nil {
 			value = *values[key]
 		}
-		sensitive := secrets.SensitiveKey(key)
-		if sensitive {
-			value = "[REDACTED]"
-		}
-		out = append(out, snapshot.EnvironmentValue{
-			Key: key, Value: value, Masked: sensitive, Sensitive: sensitive,
-		})
+		out = append(out, environmentValue(key, value))
 	}
 	return out
 }
@@ -449,12 +477,50 @@ func parseComposeBytes(value string) int64 {
 	return number * multiplier
 }
 
-func parseComposeNanoCPUs(value string) int64 {
-	number, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
-	if err != nil {
+// composeCPUs reads a CPU count, which Compose renders as a number or a string.
+func composeCPUs(raw json.RawMessage) int64 {
+	number, err := strconv.ParseFloat(strings.Trim(strings.TrimSpace(string(raw)), `"`), 64)
+	if err != nil || number <= 0 {
 		return 0
 	}
 	return int64(number * 1e9)
+}
+
+func composeStringMap(value any) map[string]string {
+	switch typed := value.(type) {
+	case map[string]any:
+		out := make(map[string]string, len(typed))
+		for key, item := range typed {
+			out[key] = composeAnyString(item)
+		}
+		return out
+	case []any:
+		out := make(map[string]string, len(typed))
+		for _, item := range typed {
+			key, content, _ := strings.Cut(composeAnyString(item), "=")
+			out[key] = content
+		}
+		return out
+	default:
+		return nil
+	}
+}
+
+// composeCommandObservation reports what the service declares. Whichever half
+// is not declared comes from the image, which is not inspected.
+func composeCommandObservation(entrypoint, command []string) snapshot.Observation {
+	switch {
+	case entrypoint != nil && command != nil:
+		return composeObserved("workload.command", len(entrypoint)+len(command))
+	case entrypoint != nil || command != nil:
+		return snapshot.Observation{
+			Field: "workload.command", State: snapshot.ObservationInferred,
+			Value: len(entrypoint) + len(command), Source: "docker compose config --format json",
+			Confidence: snapshot.ConfidenceMedium, Detail: "the image may supply the rest of the command line",
+		}
+	default:
+		return composeUnavailable("workload.command", "the command line is inherited from the uninspected image")
+	}
 }
 
 func volumeMode(readOnly bool) string {

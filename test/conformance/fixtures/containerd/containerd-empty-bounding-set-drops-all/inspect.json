@@ -1,0 +1,79 @@
+{
+  "status": {
+    "id": "5c674be6c7cc3ddbd56665727161eba3a067baa829a91e154678492937a1c1d0",
+    "metadata": {
+      "attempt": 0,
+      "name": "capnone"
+    },
+    "image": {
+      "image": "synthetic/capnone@sha256:4316baef1171d314f2d1d1bb5b4ea18cc1b290548e5c7076f22e8a251a6dfaf9"
+    },
+    "imageRef": "synthetic/capnone@sha256:4316baef1171d314f2d1d1bb5b4ea18cc1b290548e5c7076f22e8a251a6dfaf9",
+    "state": "CONTAINER_RUNNING",
+    "labels": {}
+  },
+  "info": {
+    "runtimeType": "io.containerd.runc.v2",
+    "runtimeSpec": {
+      "ociVersion": "1.2.0",
+      "process": {
+        "user": {
+          "uid": 10001,
+          "gid": 10001
+        },
+        "args": [
+          "/app"
+        ],
+        "env": [
+          "MODE=synthetic"
+        ],
+        "cwd": "/",
+        "capabilities": {}
+      },
+      "root": {
+        "path": "rootfs",
+        "readonly": true
+      },
+      "mounts": [],
+      "linux": {
+        "namespaces": [
+          {
+            "type": "pid"
+          },
+          {
+            "type": "network"
+          },
+          {
+            "type": "ipc"
+          },
+          {
+            "type": "uts"
+          },
+          {
+            "type": "mount"
+          },
+          {
+            "type": "cgroup"
+          },
+          {
+            "type": "user"
+          }
+        ],
+        "maskedPaths": [
+          "/proc/kcore"
+        ],
+        "readonlyPaths": [
+          "/proc/sys"
+        ],
+        "resources": {
+          "devices": [
+            {
+              "allow": false,
+              "access": "rwm"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

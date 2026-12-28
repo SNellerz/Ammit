@@ -1,0 +1,17 @@
+{
+  "containers": [
+    {
+      "id": "5c674be6c7cc3ddbd56665727161eba3a067baa829a91e154678492937a1c1d0",
+      "metadata": {
+        "attempt": 0,
+        "name": "capnone"
+      },
+      "image": {
+        "image": "synthetic/capnone@sha256:4316baef1171d314f2d1d1bb5b4ea18cc1b290548e5c7076f22e8a251a6dfaf9"
+      },
+      "imageRef": "synthetic/capnone@sha256:4316baef1171d314f2d1d1bb5b4ea18cc1b290548e5c7076f22e8a251a6dfaf9",
+      "state": "CONTAINER_RUNNING",
+      "labels": {}
+    }
+  ]
+}

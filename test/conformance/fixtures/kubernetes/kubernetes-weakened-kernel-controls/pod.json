@@ -1,0 +1,67 @@
+{
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+    "name": "weak",
+    "namespace": "synthetic",
+    "uid": "00000000-0000-4000-8000-000000000001"
+  },
+  "spec": {
+    "shareProcessNamespace": true,
+    "securityContext": {
+      "runAsGroup": 10001,
+      "supplementalGroups": [
+        0
+      ],
+      "seLinuxOptions": {
+        "type": "spc_t"
+      },
+      "sysctls": [
+        {
+          "name": "kernel.msgmax",
+          "value": "65536"
+        }
+      ]
+    },
+    "containers": [
+      {
+        "name": "app",
+        "image": "synthetic/weak@sha256:2224eda62e11dd3bdeedad67a602b183ecbf0efc8f61877cfa145b135f117953",
+        "command": [
+          "/app"
+        ],
+        "securityContext": {
+          "allowPrivilegeEscalation": false,
+          "readOnlyRootFilesystem": true,
+          "runAsNonRoot": true,
+          "runAsUser": 10001,
+          "runAsGroup": 10001,
+          "capabilities": {
+            "drop": [
+              "ALL"
+            ]
+          },
+          "procMount": "Unmasked"
+        },
+        "resources": {
+          "limits": {
+            "memory": "64Mi"
+          }
+        }
+      }
+    ]
+  },
+  "status": {
+    "phase": "Running",
+    "containerStatuses": [
+      {
+        "name": "app",
+        "image": "synthetic/weak@sha256:2224eda62e11dd3bdeedad67a602b183ecbf0efc8f61877cfa145b135f117953",
+        "imageID": "synthetic/weak@sha256:2224eda62e11dd3bdeedad67a602b183ecbf0efc8f61877cfa145b135f117953",
+        "containerID": "containerd://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ready": true,
+        "restartCount": 0
+      }
+    ]
+  }
+}

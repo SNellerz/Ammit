@@ -1,0 +1,14 @@
+{
+  "Id": "sha256:85e856ce5924c59d91ed347dc28c4d25d1bbb11cc646a6fca96ef9aaf5885a02",
+  "RepoTags": [],
+  "RepoDigests": [
+    "synthetic/leaky@sha256:ed72f74843c0b1ef7f989079f2d6f6bf3927cd2200c5873662c1e525a4085568"
+  ],
+  "Created": "2026-01-01T00:00:00Z",
+  "Architecture": "amd64",
+  "Os": "linux",
+  "Config": {
+    "User": "10001:0",
+    "Env": []
+  }
+}

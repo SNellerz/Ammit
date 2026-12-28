@@ -1,0 +1,14 @@
+{
+  "Id": "sha256:808e6f7275b43978cfa56d651e82f7caee1f1a5508ed7ee98316f055ec8e957f",
+  "RepoTags": [],
+  "RepoDigests": [
+    "synthetic/bareuid@sha256:0ed35a3ef487422866228b4d2509c9e1681bc3bd5b7ae6a610d251fd6b10e161"
+  ],
+  "Created": "2026-01-01T00:00:00Z",
+  "Architecture": "amd64",
+  "Os": "linux",
+  "Config": {
+    "User": "10001",
+    "Env": []
+  }
+}

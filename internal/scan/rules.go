@@ -11,7 +11,7 @@ import (
 )
 
 // RULESET_VERSION changes when rule semantics or severities change.
-const RULESET_VERSION = "2026.12"
+const RULESET_VERSION = "2026.12.1"
 
 // Target contains all inputs available to registered rules.
 type Target struct {
@@ -21,6 +21,8 @@ type Target struct {
 	ImageMaxAge time.Duration
 	Now         time.Time
 	Source      snapshot.SourceKind
+	// Workload is the normalized view of Inspection used by source-neutral rules.
+	Workload *snapshot.Workload
 }
 
 // Rule describes and evaluates one stable security check.
@@ -36,7 +38,9 @@ type Rule struct {
 	Remediation Remediation
 	Inputs      []InputRequirement
 	Standards   []standards.Mapping
-	Evaluate    func(t *Target, r *Rule) []Finding
+	// Sources limits the rule to these sources; empty means all.
+	Sources  []snapshot.SourceKind
+	Evaluate func(t *Target, r *Rule) []Finding
 }
 
 type InputRequirement struct {
@@ -95,6 +99,36 @@ func defaultInputs(id string) []InputRequirement {
 		return require("workload.privileged")
 	case id == "AMMIT-USER-001":
 		return require("workload.user")
+	case id == "AMMIT-USER-002":
+		return require("workload.group")
+	case id == "AMMIT-CMD-001":
+		return require("workload.command")
+	case id == "AMMIT-ENV-002":
+		return require("workload.environment")
+	case id == "AMMIT-ENV-003":
+		return require("workload.secret_environment")
+	case id == "AMMIT-DEV-005":
+		return require("workload.device_cgroup_rules")
+	case id == "AMMIT-NET-005":
+		return require("workload.namespaces")
+	case id == "AMMIT-NET-006":
+		return require("workload.ports")
+	case id == "AMMIT-RES-004":
+		return require("workload.resources.cpu")
+	case id == "AMMIT-K8S-001":
+		return require("workload.service_account_token")
+	case id == "AMMIT-K8S-002":
+		return require("workload.host_users")
+	case id == "AMMIT-K8S-003":
+		return require("workload.seccomp_profile")
+	case id == "AMMIT-K8S-004":
+		return require("workload.share_process_namespace")
+	case id == "AMMIT-K8S-005":
+		return require("workload.mounts")
+	case id == "AMMIT-K8S-006":
+		return require("workload.host_process")
+	case id == "AMMIT-HOST-009":
+		return require("host.api_exposure")
 	case strings.HasPrefix(id, "AMMIT-CAP-"):
 		return require("workload.capabilities")
 	case strings.HasPrefix(id, "AMMIT-MOUNT-"):
@@ -208,7 +242,7 @@ func Run(target *Target, opts RunOptions) Report {
 		Ruleset:  RULESET_VERSION,
 	}
 	for _, rule := range Rules() {
-		if ignored[rule.ID] || ignored[rule.Name] || rule.Evaluate == nil {
+		if ignored[rule.ID] || ignored[rule.Name] || rule.Evaluate == nil || !rule.AppliesTo(target.Source) {
 			continue
 		}
 		for _, finding := range rule.Evaluate(target, &rule) {

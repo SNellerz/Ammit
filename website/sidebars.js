@@ -42,6 +42,7 @@ const sidebars = {
           items: [
             'checks/AMMIT-PRIV-001',
             'checks/AMMIT-USER-001',
+            'checks/AMMIT-USER-002',
             'checks/AMMIT-CAP-001',
             'checks/AMMIT-CAP-002',
             'checks/AMMIT-CAP-003',
@@ -77,6 +78,7 @@ const sidebars = {
             'checks/AMMIT-DEV-002',
             'checks/AMMIT-DEV-003',
             'checks/AMMIT-DEV-004',
+            'checks/AMMIT-DEV-005',
             'checks/AMMIT-FS-001',
             'checks/AMMIT-FS-002'
           ]
@@ -88,7 +90,9 @@ const sidebars = {
             'checks/AMMIT-NET-001',
             'checks/AMMIT-NET-002',
             'checks/AMMIT-NET-003',
-            'checks/AMMIT-NET-004'
+            'checks/AMMIT-NET-004',
+            'checks/AMMIT-NET-005',
+            'checks/AMMIT-NET-006'
           ]
         },
         {
@@ -98,12 +102,28 @@ const sidebars = {
             'checks/AMMIT-RES-001',
             'checks/AMMIT-RES-002',
             'checks/AMMIT-RES-003',
+            'checks/AMMIT-RES-004',
             'checks/AMMIT-LOG-001',
             'checks/AMMIT-ENV-001',
+            'checks/AMMIT-ENV-002',
+            'checks/AMMIT-ENV-003',
+            'checks/AMMIT-CMD-001',
             'checks/AMMIT-IMG-001',
             'checks/AMMIT-IMG-002',
             'checks/AMMIT-IMG-003',
             'checks/AMMIT-RT-001'
+          ]
+        },
+        {
+          type: 'category',
+          label: 'Kubernetes',
+          items: [
+            'checks/AMMIT-K8S-001',
+            'checks/AMMIT-K8S-002',
+            'checks/AMMIT-K8S-003',
+            'checks/AMMIT-K8S-004',
+            'checks/AMMIT-K8S-005',
+            'checks/AMMIT-K8S-006'
           ]
         },
         {
@@ -117,7 +137,8 @@ const sidebars = {
             'checks/AMMIT-HOST-005',
             'checks/AMMIT-HOST-006',
             'checks/AMMIT-HOST-007',
-            'checks/AMMIT-HOST-008'
+            'checks/AMMIT-HOST-008',
+            'checks/AMMIT-HOST-009'
           ]
         }
       ]

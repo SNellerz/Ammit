@@ -1,0 +1,17 @@
+{
+  "containers": [
+    {
+      "id": "d405138dc1fe0dc36a86ebdf6bc645a1cf0b3494a41963af853914191ade8fef",
+      "metadata": {
+        "attempt": 0,
+        "name": "capadd"
+      },
+      "image": {
+        "image": "synthetic/capadd@sha256:a301417fc3fcc77e41ee344267940c5fbee643e94d20745a9862b7d69ce85e51"
+      },
+      "imageRef": "synthetic/capadd@sha256:a301417fc3fcc77e41ee344267940c5fbee643e94d20745a9862b7d69ce85e51",
+      "state": "CONTAINER_RUNNING",
+      "labels": {}
+    }
+  ]
+}

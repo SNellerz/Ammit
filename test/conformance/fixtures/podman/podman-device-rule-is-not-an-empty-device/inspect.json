@@ -1,0 +1,59 @@
+{
+  "Id": "425c89ed5bb78a7623fae60fd8a6f648488168740fe82cf6ad34caa4d07aa972",
+  "Name": "/pod",
+  "Created": "2026-01-01T00:00:00Z",
+  "AppArmorProfile": "docker-default",
+  "State": {
+    "Status": "running",
+    "Running": true
+  },
+  "Image": "sha256:5017133fdc0a9bbba5d2bb1be9e45a3cbf7c40f50b1d2c474bb5e238ad7a1c61",
+  "Config": {
+    "Image": "synthetic/pod@sha256:d364a84bd198cc30b7de04d03c9f06cbe7b01030f82a488358db4414e22b029d",
+    "User": "10001:10001",
+    "Env": [
+      "MODE=synthetic"
+    ]
+  },
+  "HostConfig": {
+    "Privileged": false,
+    "NetworkMode": "bridge",
+    "PidMode": "",
+    "IpcMode": "private",
+    "UTSMode": "",
+    "UsernsMode": "",
+    "CgroupnsMode": "private",
+    "CapAdd": null,
+    "CapDrop": [
+      "ALL"
+    ],
+    "SecurityOpt": [
+      "no-new-privileges:true"
+    ],
+    "ReadonlyRootfs": true,
+    "PidsLimit": 64,
+    "Memory": 67108864,
+    "NanoCpus": 0,
+    "CpuPeriod": 0,
+    "CpuQuota": 0,
+    "PortBindings": {},
+    "Devices": [],
+    "DeviceCgroupRules": [
+      "b *:* rw"
+    ],
+    "PublishAllPorts": false,
+    "ExtraHosts": null,
+    "LogConfig": {
+      "Type": "json-file",
+      "Config": {}
+    },
+    "Runtime": "runc",
+    "MaskedPaths": [
+      "/proc/kcore"
+    ],
+    "ReadonlyPaths": [
+      "/proc/sys"
+    ]
+  },
+  "Mounts": []
+}

@@ -220,17 +220,13 @@ func (c *OCICollector) snapshot(target snapshot.TargetRef, reference string, des
 	redactedEnv := make([]string, 0, len(config.Config.Env))
 	for _, entry := range config.Config.Env {
 		key, value, _ := strings.Cut(entry, "=")
-		sensitive := secrets.SensitiveKey(key)
-		if sensitive {
-			value = "[REDACTED]"
-			redactedEnv = append(redactedEnv, key+"=[REDACTED]")
-		} else {
-			redactedEnv = append(redactedEnv, entry)
-		}
-		env = append(env, snapshot.EnvironmentValue{
-			Key: key, Value: value, Masked: sensitive, Sensitive: sensitive,
-		})
+		normalized := environmentValue(key, value)
+		redactedEnv = append(redactedEnv, key+"="+normalized.Value)
+		env = append(env, normalized)
 	}
+	command := append([]string(nil), config.Config.Entrypoint...)
+	command = append(command, config.Config.Cmd...)
+	group := primaryGroup(config.Config.User)
 	ports := make([]snapshot.Port, 0, len(config.Config.ExposedPorts))
 	for port := range config.Config.ExposedPorts {
 		ports = append(ports, snapshot.Port{Container: port})
@@ -239,9 +235,15 @@ func (c *OCICollector) snapshot(target snapshot.TargetRef, reference string, des
 	workload := &snapshot.Workload{
 		Identity: target.URI, ImageRef: reference, ImageID: descriptor.Digest,
 		Runtime: "not_applicable", State: "image", User: config.Config.User,
-		Environment: env, Ports: ports,
+		Environment: env, Ports: ports, PrimaryGroup: group,
+		Command: secrets.MaskArgs(command), CommandCredential: secrets.HasCredentialArgs(command),
 	}
 	observations := []snapshot.Observation{
+		observed("workload.command", len(command), "OCI config"),
+		groupObservation(config.Config.User, group, nil, "OCI config"),
+		unsupportedOCI("workload.device_cgroup_rules"),
+		unsupportedOCI("workload.resources.cpu"),
+		unsupportedOCI("host.api_exposure"),
 		observed("workload.identity", target.URI, "OCI image"),
 		observed("workload.image_ref", reference, "OCI index"),
 		observed("workload.user", config.Config.User, "OCI config"),

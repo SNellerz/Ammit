@@ -69,8 +69,11 @@ type criInfo struct {
 	RuntimeSpec *struct {
 		Process struct {
 			User *struct {
-				UID *int64 `json:"uid"`
+				UID            *int64  `json:"uid"`
+				GID            *int64  `json:"gid"`
+				AdditionalGIDs []int64 `json:"additionalGids"`
 			} `json:"user,omitempty"`
+			Args         []string `json:"args"`
 			Env          []string `json:"env"`
 			Capabilities *struct {
 				Bounding  []string `json:"bounding"`
@@ -89,7 +92,16 @@ type criInfo struct {
 			} `json:"namespaces"`
 			MaskedPaths   []string `json:"maskedPaths"`
 			ReadonlyPaths []string `json:"readonlyPaths"`
-			Devices       []struct {
+			Resources     *struct {
+				Devices []struct {
+					Allow  bool   `json:"allow"`
+					Type   string `json:"type"`
+					Major  *int64 `json:"major"`
+					Minor  *int64 `json:"minor"`
+					Access string `json:"access"`
+				} `json:"devices"`
+			} `json:"resources"`
+			Devices []struct {
 				Path        string `json:"path"`
 				Type        string `json:"type"`
 				Major       int64  `json:"major"`
@@ -292,6 +304,15 @@ func (c *ContainerdCollector) snapshot(target snapshot.TargetRef, status criCont
 				HostPath: device.Path, ContainerPath: device.Path, Permissions: device.Permissions,
 			})
 		}
+		if spec.Linux.Resources != nil {
+			for _, rule := range spec.Linux.Resources.Devices {
+				if rule.Allow {
+					devices = append(devices, snapshot.Device{
+						CgroupRule: criDeviceRule(rule.Type, rule.Major, rule.Minor, rule.Access),
+					})
+				}
+			}
+		}
 	}
 	var namespaces map[string]string
 	observedNamespaces := map[string]bool{}
@@ -315,13 +336,22 @@ func (c *ContainerdCollector) snapshot(target snapshot.TargetRef, status criCont
 	if readonlyAvailable {
 		readonly = *spec.Root.Readonly
 	}
+	capAdd, capDrop, capabilities := criCapabilities(info)
 	workload := &snapshot.Workload{
 		Identity: status.ID, ImageRef: status.Image.Image, ImageID: status.ImageRef,
 		Runtime: info.Runtime, State: status.State, User: user,
 		ReadonlyRootFS:   readonly,
-		CapabilitiesAdd:  []string{},
-		CapabilitiesDrop: []string{}, Namespaces: namespaces, Mounts: mounts, Devices: devices,
+		CapabilitiesAdd:  capAdd,
+		CapabilitiesDrop: capDrop, Namespaces: namespaces, Mounts: mounts, Devices: devices,
 		Environment: env,
+	}
+	if infoAvailable {
+		workload.Command = secrets.MaskArgs(spec.Process.Args)
+		workload.CommandCredential = secrets.HasCredentialArgs(spec.Process.Args)
+		if spec.Process.User != nil && spec.Process.User.GID != nil {
+			workload.PrimaryGroup = fmt.Sprintf("%d", *spec.Process.User.GID)
+			workload.SupplementalGroups = groupIDs(spec.Process.User.AdditionalGIDs)
+		}
 	}
 	observations := []snapshot.Observation{
 		criObserved("workload.identity", status.ID),
@@ -334,6 +364,7 @@ func (c *ContainerdCollector) snapshot(target snapshot.TargetRef, status criCont
 		criUnsupported("workload.resources"),
 		criUnsupported("workload.resources.pids"),
 		criUnsupported("workload.resources.memory"),
+		criUnsupported("workload.resources.cpu"),
 		criUnsupported("workload.resources.oom_kill"),
 		criUnsupported("workload.security_options"),
 		criUnsupported("workload.apparmor_profile"),
@@ -347,6 +378,7 @@ func (c *ContainerdCollector) snapshot(target snapshot.TargetRef, status criCont
 		criUnsupported("host.experimental"),
 		criUnsupported("host.insecure_registries"),
 		criUnsupported("host.swarm_state"),
+		criUnsupported("host.api_exposure"),
 	}
 	if info.Runtime != "" {
 		observations = append(observations, criObserved("workload.runtime", info.Runtime))
@@ -359,19 +391,31 @@ func (c *ContainerdCollector) snapshot(target snapshot.TargetRef, status criCont
 			criUnsupportedLow("workload.readonly_rootfs"), criUnsupportedLow("workload.mounts"),
 			criUnsupportedLow("workload.namespaces"), criUnsupportedLow("workload.devices"),
 			criUnsupportedLow("workload.environment"), criUnsupportedLow("workload.masked_paths"),
-			criUnsupportedLow("workload.readonly_paths"))
+			criUnsupportedLow("workload.readonly_paths"), criUnsupportedLow("workload.command"),
+			criUnsupportedLow("workload.group"), criUnsupportedLow("workload.device_cgroup_rules"))
 	} else {
 		if uidAvailable {
 			observations = append(observations, criObserved("workload.user", user))
 		} else {
 			observations = append(observations, criUnsupported("workload.user"))
 		}
-		if spec.Process.Capabilities != nil && spec.Process.Capabilities.Bounding != nil {
-			observations = append(observations, criObserved("workload.capabilities", map[string][]string{
-				"add": []string{}, "drop": []string{},
+		observations = append(observations, capabilities)
+		if spec.Process.Args != nil {
+			observations = append(observations, criObserved("workload.command", len(spec.Process.Args)))
+		} else {
+			observations = append(observations, criUnsupported("workload.command"))
+		}
+		if workload.PrimaryGroup != "" {
+			observations = append(observations, criObserved("workload.group", map[string]any{
+				"primary": workload.PrimaryGroup, "supplemental": workload.SupplementalGroups,
 			}))
 		} else {
-			observations = append(observations, criUnsupported("workload.capabilities"))
+			observations = append(observations, criUnsupported("workload.group"))
+		}
+		if spec.Linux.Resources != nil && spec.Linux.Resources.Devices != nil {
+			observations = append(observations, criObserved("workload.device_cgroup_rules", len(spec.Linux.Resources.Devices)))
+		} else {
+			observations = append(observations, criUnsupported("workload.device_cgroup_rules"))
 		}
 		if readonlyAvailable {
 			observations = append(observations, criObserved("workload.readonly_rootfs", readonly))
@@ -426,17 +470,60 @@ func (c *ContainerdCollector) snapshot(target snapshot.TargetRef, status criCont
 	return snap
 }
 
+// containerdDefaultCapabilities is the bounding set containerd gives a
+// container that asks for no changes.
+var containerdDefaultCapabilities = map[string]bool{
+	"CAP_CHOWN": true, "CAP_DAC_OVERRIDE": true, "CAP_FSETID": true, "CAP_FOWNER": true,
+	"CAP_MKNOD": true, "CAP_NET_RAW": true, "CAP_SETGID": true, "CAP_SETUID": true,
+	"CAP_SETFCAP": true, "CAP_SETPCAP": true, "CAP_NET_BIND_SERVICE": true,
+	"CAP_SYS_CHROOT": true, "CAP_KILL": true, "CAP_AUDIT_WRITE": true,
+}
+
+// criCapabilities compares the bounding set with the containerd default. Only
+// capabilities beyond the default count as added. An empty set means that all
+// were dropped; OCI encoders omit an empty bounding list, so a capabilities
+// object without one is inferred to be empty.
+func criCapabilities(info criInfo) (added, dropped []string, observation snapshot.Observation) {
+	const field = "workload.capabilities"
+	added, dropped = []string{}, []string{}
+	if info.RuntimeSpec == nil || info.RuntimeSpec.Process.Capabilities == nil {
+		return added, dropped, criUnsupported(field)
+	}
+	bounding := info.RuntimeSpec.Process.Capabilities.Bounding
+	for _, capability := range bounding {
+		if !containerdDefaultCapabilities[strings.ToUpper(capability)] {
+			added = append(added, capability)
+		}
+	}
+	sort.Strings(added)
+	if len(bounding) == 0 {
+		dropped = append(dropped, "ALL")
+	}
+	value := map[string][]string{"add": added, "drop": dropped}
+	if bounding == nil {
+		return added, dropped, criInferred(field, value, "the runtime spec lists no bounding capabilities")
+	}
+	return added, dropped, criObserved(field, value)
+}
+
+func criDeviceRule(kind string, major, minor *int64, access string) string {
+	number := func(value *int64) string {
+		if value == nil || *value < 0 {
+			return "*"
+		}
+		return fmt.Sprintf("%d", *value)
+	}
+	if kind == "" {
+		kind = "a"
+	}
+	return kind + " " + number(major) + ":" + number(minor) + " " + access
+}
+
 func redactCRIEnvironment(values []string) []snapshot.EnvironmentValue {
 	out := make([]snapshot.EnvironmentValue, 0, len(values))
 	for _, value := range values {
 		key, content, _ := strings.Cut(value, "=")
-		sensitive := secrets.SensitiveKey(key)
-		if sensitive {
-			content = "[REDACTED]"
-		}
-		out = append(out, snapshot.EnvironmentValue{
-			Key: key, Value: content, Masked: sensitive, Sensitive: sensitive,
-		})
+		out = append(out, environmentValue(key, content))
 	}
 	return out
 }

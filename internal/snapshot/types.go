@@ -2,7 +2,10 @@
 // security analysis.
 package snapshot
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 type SourceKind string
 
@@ -80,6 +83,25 @@ type Workload struct {
 	OOMKillDisable   *bool              `json:"oom_kill_disable,omitempty"`
 	Environment      []EnvironmentValue `json:"environment,omitempty"`
 	Resources        ResourceLimits     `json:"resources,omitempty"`
+	// Command is the container command line with credentials masked.
+	Command []string `json:"command,omitempty"`
+	// CommandCredential records that Command held a literal credential.
+	CommandCredential  bool                `json:"command_credential,omitempty"`
+	PrimaryGroup       string              `json:"primary_group,omitempty"`
+	SupplementalGroups []string            `json:"supplemental_groups,omitempty"`
+	Kubernetes         *KubernetesWorkload `json:"kubernetes,omitempty"`
+}
+
+// KubernetesWorkload holds Pod settings that have no equivalent in the other
+// sources.
+type KubernetesWorkload struct {
+	ServiceAccountToken   bool     `json:"service_account_token"`
+	HostUsers             bool     `json:"host_users"`
+	HostProcess           bool     `json:"host_process"`
+	ShareProcessNamespace bool     `json:"share_process_namespace"`
+	SeccompProfile        string   `json:"seccomp_profile,omitempty"`
+	WindowsPod            bool     `json:"windows_pod,omitempty"`
+	SecretEnvironment     []string `json:"secret_environment,omitempty"`
 }
 
 type Mount struct {
@@ -109,6 +131,8 @@ type EnvironmentValue struct {
 	Value     string `json:"value"`
 	Masked    bool   `json:"masked"`
 	Sensitive bool   `json:"sensitive"`
+	// Credential records that Value held a literal credential before masking.
+	Credential bool `json:"credential,omitempty"`
 }
 
 type ResourceLimits struct {
@@ -174,4 +198,14 @@ func lowerSnapshotConfidence(value Confidence) Confidence {
 		return ConfidenceLow
 	}
 	return value
+}
+
+// PrivilegedGroup reports whether membership grants root-group or engine access.
+func PrivilegedGroup(group string) bool {
+	switch strings.ToLower(strings.TrimSpace(group)) {
+	case "0", "root", "docker":
+		return true
+	default:
+		return false
+	}
 }

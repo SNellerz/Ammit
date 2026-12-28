@@ -1,0 +1,73 @@
+{
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+    "name": "secretenv",
+    "namespace": "synthetic",
+    "uid": "00000000-0000-4000-8000-000000000001"
+  },
+  "spec": {
+    "containers": [
+      {
+        "name": "app",
+        "image": "synthetic/secretenv@sha256:049b80175c4c624e18c8fd2d2e1b9df8f4d6b6df89033271098b4a7c8d73b993",
+        "command": [
+          "/app"
+        ],
+        "securityContext": {
+          "allowPrivilegeEscalation": false,
+          "readOnlyRootFilesystem": true,
+          "runAsNonRoot": true,
+          "runAsUser": 10001,
+          "runAsGroup": 10001,
+          "capabilities": {
+            "drop": [
+              "ALL"
+            ]
+          }
+        },
+        "resources": {
+          "limits": {
+            "memory": "64Mi"
+          }
+        },
+        "envFrom": [
+          {
+            "secretRef": {
+              "name": "synthetic-bulk"
+            }
+          },
+          {
+            "configMapRef": {
+              "name": "synthetic-config"
+            }
+          }
+        ],
+        "env": [
+          {
+            "name": "UPSTREAM",
+            "valueFrom": {
+              "secretKeyRef": {
+                "name": "synthetic-single",
+                "key": "url"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "status": {
+    "phase": "Running",
+    "containerStatuses": [
+      {
+        "name": "app",
+        "image": "synthetic/secretenv@sha256:049b80175c4c624e18c8fd2d2e1b9df8f4d6b6df89033271098b4a7c8d73b993",
+        "imageID": "synthetic/secretenv@sha256:049b80175c4c624e18c8fd2d2e1b9df8f4d6b6df89033271098b4a7c8d73b993",
+        "containerID": "containerd://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ready": true,
+        "restartCount": 0
+      }
+    ]
+  }
+}

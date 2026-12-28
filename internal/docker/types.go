@@ -154,6 +154,8 @@ type Inspection struct {
 		SecurityOpt     []string          `json:"SecurityOpt"`
 		Memory          int64             `json:"Memory"`
 		NanoCpus        int64             `json:"NanoCpus"`
+		CPUPeriod       int64             `json:"CpuPeriod"`
+		CPUQuota        int64             `json:"CpuQuota"`
 		RestartPolicy   struct {
 			Name string `json:"Name"`
 		} `json:"RestartPolicy"`

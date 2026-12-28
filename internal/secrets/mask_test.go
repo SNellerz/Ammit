@@ -31,3 +31,44 @@ func TestMaskArgsHidesSeparateSecretValue(t *testing.T) {
 		t.Fatalf("MaskArgs = %q, want %q", got, want)
 	}
 }
+
+func TestHasCredential(t *testing.T) {
+	cases := map[string]bool{
+		"postgres://user:hunter2@db:5432/app":     true,
+		"https://db/app?password=hunter2":         true,
+		"-Dspring.datasource.password=hunter2":    true,
+		"mysql --password hunter2 app":            true,
+		"curl -H 'Authorization: Bearer abc.def'": true,
+		"ssh://git@example.invalid/repo":          false,
+		"postgres://user:${DB_PASSWORD}@db/app":   false,
+		"postgres://user:$(DB_PASSWORD)@db/app":   false,
+		"--password-file=/run/secrets/db":         false,
+		"--token=/run/secrets/token":              false,
+		"Authorization: Bearer $TOKEN":            false,
+		"primaryKey=id":                           false,
+		"https://example.invalid:8443/a@b":        false,
+		"postgres://" + Marker + "@db/app":        false,
+	}
+	for in, want := range cases {
+		if got := HasCredential(in); got != want {
+			t.Errorf("HasCredential(%q) = %t, want %t", in, got, want)
+		}
+	}
+}
+
+func TestHasCredentialArgs(t *testing.T) {
+	cases := []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"server", "--api-token", "hunter2"}, true},
+		{[]string{"server", "--api-token", "$(API_TOKEN)"}, false},
+		{[]string{"server", "--token-file", "/run/secrets/token"}, false},
+		{[]string{"server", "--secret", "--port", "80"}, false},
+	}
+	for _, test := range cases {
+		if got := HasCredentialArgs(test.args); got != test.want {
+			t.Errorf("HasCredentialArgs(%q) = %t, want %t", test.args, got, test.want)
+		}
+	}
+}

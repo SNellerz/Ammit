@@ -121,6 +121,12 @@ func normalizePodmanObservations(normalized *snapshot.Snapshot, inspection *dock
 	normalizePodmanPathObservation(normalized, "workload.masked_paths", inspection.HostConfig.MaskedPaths, inspection.MaskedPaths)
 	normalizePodmanPathObservation(normalized, "workload.readonly_paths", inspection.HostConfig.ReadonlyPaths, inspection.ReadonlyPaths)
 
+	if normalized.Host != nil {
+		replacePodmanObservation(normalized, podmanUnsupportedObservation(
+			"host.api_exposure", "Podman info does not report how the API is exposed",
+		))
+	}
+
 	if len(inspection.HostConfig.CapDrop) > 0 && !hasDropAll(inspection.HostConfig.CapDrop) {
 		replacePodmanObservation(normalized, podmanUnsupportedObservation(
 			"workload.capabilities",

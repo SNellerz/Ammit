@@ -259,7 +259,8 @@ func init() {
 			keys := make([]string, 0)
 			for _, value := range t.Inspection.Config.Env {
 				key, _, _ := strings.Cut(value, "=")
-				if secrets.SensitiveKey(key) {
+				// NAME_FILE holds a path to a mounted secret, not the secret.
+				if secrets.SensitiveKey(key) && !strings.HasSuffix(strings.ToUpper(key), "_FILE") {
 					keys = append(keys, key)
 				}
 			}

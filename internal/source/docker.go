@@ -102,7 +102,8 @@ func ConvertDocker(inspection *docker.Inspection, info *docker.Info, image *dock
 			observed("host.live_restore", info.LiveRestoreEnabled, "docker /info"),
 			observed("host.experimental", info.ExperimentalBuild, "docker /info"),
 			observed("host.insecure_registries", info.RegistryConfig.InsecureRegistryCIDRs, "docker /info"),
-			observed("host.swarm_state", info.Swarm.LocalNodeState, "docker /info"))
+			observed("host.swarm_state", info.Swarm.LocalNodeState, "docker /info"),
+			observed("host.api_exposure", len(info.Warnings), "docker /info"))
 	} else {
 		detail := "Docker daemon info is unavailable"
 		if options.InfoError != nil {
@@ -116,7 +117,8 @@ func ConvertDocker(inspection *docker.Inspection, info *docker.Info, image *dock
 			unavailable("host.live_restore", detail),
 			unavailable("host.experimental", detail),
 			unavailable("host.insecure_registries", detail),
-			unavailable("host.swarm_state", detail))
+			unavailable("host.swarm_state", detail),
+			unavailable("host.api_exposure", detail))
 	}
 
 	normalizedImage := (*snapshot.Image)(nil)
@@ -184,8 +186,13 @@ func dockerWorkload(inspection *docker.Inspection) *snapshot.Workload {
 	sort.Strings(containerPorts)
 	for _, containerPort := range containerPorts {
 		for _, binding := range inspection.HostConfig.PortBindings[containerPort] {
+			hostPort := binding.HostPort
+			if hostPort == "" {
+				// An empty host port is published on an ephemeral port.
+				hostPort = "0"
+			}
 			ports = append(ports, snapshot.Port{
-				Container: containerPort, HostIP: binding.HostIP, Host: binding.HostPort,
+				Container: containerPort, HostIP: binding.HostIP, Host: hostPort,
 			})
 		}
 	}
@@ -193,14 +200,10 @@ func dockerWorkload(inspection *docker.Inspection) *snapshot.Workload {
 	environment := make([]snapshot.EnvironmentValue, 0, len(inspection.Config.Env))
 	for _, entry := range inspection.Config.Env {
 		key, value, _ := strings.Cut(entry, "=")
-		sensitive := secrets.SensitiveKey(key)
-		if sensitive {
-			value = "[REDACTED]"
-		}
-		environment = append(environment, snapshot.EnvironmentValue{
-			Key: key, Value: value, Masked: sensitive, Sensitive: sensitive,
-		})
+		environment = append(environment, environmentValue(key, value))
 	}
+	command := append([]string(nil), inspection.Config.Entrypoint...)
+	command = append(command, inspection.Config.Cmd...)
 
 	return &snapshot.Workload{
 		Identity: inspection.ID, ImageRef: inspection.Config.Image, ImageID: inspection.Image,
@@ -218,9 +221,13 @@ func dockerWorkload(inspection *docker.Inspection) *snapshot.Workload {
 		Sysctls: cloneStringMap(inspection.HostConfig.Sysctls), OOMKillDisable: inspection.HostConfig.OomKillDisable,
 		Environment: environment,
 		Resources: snapshot.ResourceLimits{
-			MemoryBytes: inspection.HostConfig.Memory, NanoCPUs: inspection.HostConfig.NanoCpus,
+			MemoryBytes: inspection.HostConfig.Memory,
+			NanoCPUs: cpuLimit(inspection.HostConfig.NanoCpus,
+				inspection.HostConfig.CPUQuota, inspection.HostConfig.CPUPeriod),
 			PIDs: inspection.HostConfig.PidsLimit,
 		},
+		Command: secrets.MaskArgs(command), CommandCredential: secrets.HasCredentialArgs(command),
+		PrimaryGroup: primaryGroup(inspection.Config.User), SupplementalGroups: append([]string(nil), inspection.HostConfig.GroupAdd...),
 	}
 }
 
@@ -269,7 +276,12 @@ func dockerWorkloadObservations(inspection *docker.Inspection) []snapshot.Observ
 		observed("workload.resources.pids", inspection.HostConfig.PidsLimit, source),
 		observed("workload.resources.memory", inspection.HostConfig.Memory, source),
 		observed("workload.resources.oom_kill", inspection.HostConfig.OomKillDisable, source),
+		observed("workload.resources.cpu", cpuLimit(inspection.HostConfig.NanoCpus,
+			inspection.HostConfig.CPUQuota, inspection.HostConfig.CPUPeriod), source),
 		observed("workload.environment", len(inspection.Config.Env), source),
+		observed("workload.command", len(inspection.Config.Entrypoint)+len(inspection.Config.Cmd), source),
+		observed("workload.device_cgroup_rules", len(inspection.HostConfig.DeviceCgroupRules), source),
+		groupObservation(inspection.Config.User, primaryGroup(inspection.Config.User), inspection.HostConfig.GroupAdd, source),
 		observed("workload.masked_paths", len(inspection.MaskedPaths), source),
 		observed("workload.readonly_paths", len(inspection.ReadonlyPaths), source),
 		observed("workload.sysctls", len(inspection.HostConfig.Sysctls), source),

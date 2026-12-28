@@ -53,6 +53,10 @@ type kubePod struct {
 		SecurityContext       *kubePodSecurityContext `json:"securityContext"`
 		HostAliases           []any                   `json:"hostAliases"`
 		RuntimeClassName      *string                 `json:"runtimeClassName"`
+		HostUsers             *bool                   `json:"hostUsers"`
+		OS                    *struct {
+			Name string `json:"name"`
+		} `json:"os"`
 	} `json:"spec"`
 	Status struct {
 		Phase                      string               `json:"phase"`
@@ -70,7 +74,7 @@ type kubeContainer struct {
 	Args            []string             `json:"args"`
 	WorkingDir      string               `json:"workingDir"`
 	Env             []kubeEnv            `json:"env"`
-	EnvFrom         []any                `json:"envFrom"`
+	EnvFrom         []kubeEnvFrom        `json:"envFrom"`
 	Ports           []kubePort           `json:"ports"`
 	VolumeMounts    []kubeVolumeMount    `json:"volumeMounts"`
 	Resources       kubeResources        `json:"resources"`
@@ -78,23 +82,49 @@ type kubeContainer struct {
 }
 
 type kubeSecurityContext struct {
-	Privileged               *bool           `json:"privileged"`
-	ReadOnlyRootFilesystem   *bool           `json:"readOnlyRootFilesystem"`
-	RunAsNonRoot             *bool           `json:"runAsNonRoot"`
-	RunAsUser                *int64          `json:"runAsUser"`
-	AllowPrivilegeEscalation *bool           `json:"allowPrivilegeEscalation"`
-	Capabilities             *kubeCaps       `json:"capabilities"`
-	SeccompProfile           *kubeProfile    `json:"seccompProfile"`
-	AppArmorProfile          *kubeProfile    `json:"appArmorProfile"`
-	SELinuxOptions           json.RawMessage `json:"seLinuxOptions"`
+	Privileged               *bool        `json:"privileged"`
+	ReadOnlyRootFilesystem   *bool        `json:"readOnlyRootFilesystem"`
+	RunAsNonRoot             *bool        `json:"runAsNonRoot"`
+	RunAsUser                *int64       `json:"runAsUser"`
+	AllowPrivilegeEscalation *bool        `json:"allowPrivilegeEscalation"`
+	Capabilities             *kubeCaps    `json:"capabilities"`
+	SeccompProfile           *kubeProfile `json:"seccompProfile"`
+	AppArmorProfile          *kubeProfile `json:"appArmorProfile"`
+	SELinuxOptions           *kubeSELinux `json:"seLinuxOptions"`
+	RunAsGroup               *int64       `json:"runAsGroup"`
+	ProcMount                string       `json:"procMount"`
+	WindowsOptions           *kubeWindows `json:"windowsOptions"`
+}
+
+type kubeSELinux struct {
+	Type string `json:"type"`
+}
+
+type kubeWindows struct {
+	HostProcess *bool `json:"hostProcess"`
+}
+
+type kubeSysctl struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+type kubeEnvFrom struct {
+	SecretRef *struct {
+		Name string `json:"name"`
+	} `json:"secretRef"`
 }
 
 type kubePodSecurityContext struct {
-	RunAsNonRoot    *bool           `json:"runAsNonRoot"`
-	RunAsUser       *int64          `json:"runAsUser"`
-	SeccompProfile  *kubeProfile    `json:"seccompProfile"`
-	AppArmorProfile *kubeProfile    `json:"appArmorProfile"`
-	SELinuxOptions  json.RawMessage `json:"seLinuxOptions"`
+	RunAsNonRoot    *bool        `json:"runAsNonRoot"`
+	RunAsUser       *int64       `json:"runAsUser"`
+	SeccompProfile  *kubeProfile `json:"seccompProfile"`
+	AppArmorProfile *kubeProfile `json:"appArmorProfile"`
+	SELinuxOptions  *kubeSELinux `json:"seLinuxOptions"`
+	RunAsGroup      *int64       `json:"runAsGroup"`
+	Groups          []int64      `json:"supplementalGroups"`
+	Sysctls         []kubeSysctl `json:"sysctls"`
+	WindowsOptions  *kubeWindows `json:"windowsOptions"`
 }
 
 type kubeCaps struct {
@@ -137,6 +167,13 @@ type kubeVolume struct {
 	Secret                map[string]any `json:"secret"`
 	ConfigMap             map[string]any `json:"configMap"`
 	PersistentVolumeClaim map[string]any `json:"persistentVolumeClaim"`
+	Projected             *struct {
+		Sources []struct {
+			ServiceAccountToken *struct {
+				Audience string `json:"audience"`
+			} `json:"serviceAccountToken"`
+		} `json:"sources"`
+	} `json:"projected"`
 }
 
 type kubeResources struct {
@@ -377,6 +414,32 @@ func (c *KubernetesCollector) snapshot(target snapshot.TargetRef, pod kubePod, c
 	if security != nil && security.AllowPrivilegeEscalation != nil && !*security.AllowPrivilegeEscalation {
 		securityOptions = append(securityOptions, "no-new-privileges:true")
 	}
+	if strings.EqualFold(kubeSELinuxType(podSecurity, security), "spc_t") {
+		securityOptions = append(securityOptions, "label=type:spc_t")
+	}
+	if security != nil && strings.EqualFold(security.ProcMount, "Unmasked") {
+		securityOptions = append(securityOptions, "systempaths=unconfined")
+	}
+	group, supplemental, groupState := kubeGroups(podSecurity, security, user)
+	sysctls := map[string]string{}
+	if podSecurity != nil {
+		for _, sysctl := range podSecurity.Sysctls {
+			sysctls[sysctl.Name] = sysctl.Value
+		}
+	}
+	token, tokenState := kubeServiceAccountToken(pod, container)
+	secretEnvironment := kubeSecretEnvironment(container)
+	command := append(append([]string(nil), container.Command...), container.Args...)
+	kubernetes := &snapshot.KubernetesWorkload{
+		ServiceAccountToken: token, HostUsers: pod.Spec.HostUsers == nil || *pod.Spec.HostUsers,
+		HostProcess:           kubeHostProcess(podSecurity, security),
+		ShareProcessNamespace: boolValue(pod.Spec.ShareProcessNamespace),
+		WindowsPod:            pod.Spec.OS != nil && strings.EqualFold(pod.Spec.OS.Name, "windows"),
+		SecretEnvironment:     secretEnvironment,
+	}
+	if seccomp != nil {
+		kubernetes.SeccompProfile = seccomp.Type
+	}
 	namespaces := map[string]string{
 		"network": namespaceMode(pod.Spec.HostNetwork),
 		"pid":     namespaceMode(pod.Spec.HostPID),
@@ -396,6 +459,9 @@ func (c *KubernetesCollector) snapshot(target snapshot.TargetRef, pod kubePod, c
 			MemoryBytes: parseKubeQuantity(container.Resources.Limits["memory"]),
 			NanoCPUs:    parseKubeCPU(container.Resources.Limits["cpu"]),
 		},
+		AppArmorProfile: apparmor, Sysctls: sysctls,
+		Command: secrets.MaskArgs(command), CommandCredential: secrets.HasCredentialArgs(command),
+		PrimaryGroup: group, SupplementalGroups: supplemental, Kubernetes: kubernetes,
 	}
 	observations := []snapshot.Observation{
 		kubeObserved("workload.identity", workload.Identity),
@@ -415,7 +481,17 @@ func (c *KubernetesCollector) snapshot(target snapshot.TargetRef, pod kubePod, c
 		kubeObserved("workload.resources.memory", workload.Resources.MemoryBytes),
 		kubeUnsupported("workload.resources.oom_kill"),
 		kubeObserved("workload.apparmor_profile", apparmor),
-		kubeObserved("workload.sysctls", 0),
+		kubeObserved("workload.sysctls", len(sysctls)),
+		kubeUnsupported("workload.device_cgroup_rules"),
+		kubeObserved("workload.resources.cpu", workload.Resources.NanoCPUs),
+		kubeCommandObservation(container),
+		groupState,
+		tokenState,
+		kubeObserved("workload.host_users", kubernetes.HostUsers),
+		kubeObserved("workload.host_process", kubernetes.HostProcess),
+		kubeObserved("workload.share_process_namespace", kubernetes.ShareProcessNamespace),
+		kubeObserved("workload.seccomp_profile", kubernetes.SeccompProfile),
+		kubeObserved("workload.secret_environment", len(secretEnvironment)),
 		kubeObserved("workload.publish_all_ports", false),
 		kubeObserved("workload.extra_hosts", len(pod.Spec.HostAliases)),
 		kubeUnavailable("workload.masked_paths", "masked paths are not exposed by Pod JSON"),
@@ -435,6 +511,7 @@ func (c *KubernetesCollector) snapshot(target snapshot.TargetRef, pod kubePod, c
 		kubeUnsupported("host.experimental"),
 		kubeUnsupported("host.insecure_registries"),
 		kubeUnsupported("host.swarm_state"),
+		kubeUnsupported("host.api_exposure"),
 	}
 	image := &snapshot.Image{ID: kubeImageID(state.ImageID), Reference: container.Image}
 	if state.ImageID != "" {
@@ -481,15 +558,11 @@ func containerState(pod kubePod, name string) kubeContainerState {
 func normalizeKubeEnvironment(values []kubeEnv) []snapshot.EnvironmentValue {
 	out := make([]snapshot.EnvironmentValue, 0, len(values))
 	for _, value := range values {
-		content := value.Value
-		sensitive := secrets.SensitiveKey(value.Name)
-		if sensitive || value.ValueFrom != nil {
-			content = "[REDACTED]"
+		normalized := environmentValue(value.Name, value.Value)
+		if value.ValueFrom != nil {
+			normalized.Value, normalized.Masked = redacted, true
 		}
-		out = append(out, snapshot.EnvironmentValue{
-			Key: value.Name, Value: content,
-			Masked: sensitive || value.ValueFrom != nil, Sensitive: sensitive,
-		})
+		out = append(out, normalized)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out
@@ -537,6 +610,117 @@ func normalizeKubePorts(values []kubePort) []snapshot.Port {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Container < out[j].Container })
 	return out
+}
+
+const serviceAccountMountPath = "/var/run/secrets/kubernetes.io/serviceaccount"
+
+// kubeServiceAccountToken reports whether an API token reaches the container.
+// The mounted volume is the strongest evidence, because admission adds it when
+// either the Pod or its ServiceAccount allows automounting.
+func kubeServiceAccountToken(pod kubePod, container kubeContainer) (bool, snapshot.Observation) {
+	const field = "workload.service_account_token"
+	tokenVolumes := map[string]bool{}
+	for _, volume := range pod.Spec.Volumes {
+		if volume.Projected == nil {
+			continue
+		}
+		for _, item := range volume.Projected.Sources {
+			// A token with its own audience is for another service, not the API.
+			if item.ServiceAccountToken != nil && item.ServiceAccountToken.Audience == "" {
+				tokenVolumes[volume.Name] = true
+			}
+		}
+	}
+	for _, mount := range container.VolumeMounts {
+		if tokenVolumes[mount.Name] || strings.TrimRight(mount.MountPath, "/") == serviceAccountMountPath {
+			return true, kubeObserved(field, true)
+		}
+	}
+	switch automount := pod.Spec.AutomountSAToken; {
+	case automount == nil:
+		return false, kubeUnavailable(field,
+			"the Pod does not set automountServiceAccountToken and shows no token volume; the ServiceAccount decides")
+	case *automount:
+		return true, kubeInferred(field, true)
+	default:
+		return false, kubeObserved(field, false)
+	}
+}
+
+// kubeSecretEnvironment lists the Secret objects injected as variables. It
+// holds object names only.
+func kubeSecretEnvironment(container kubeContainer) []string {
+	names := map[string]bool{}
+	for _, entry := range container.EnvFrom {
+		if entry.SecretRef != nil {
+			names[entry.SecretRef.Name] = true
+		}
+	}
+	for _, entry := range container.Env {
+		if ref, ok := entry.ValueFrom["secretKeyRef"].(map[string]any); ok {
+			name, _ := ref["name"].(string)
+			names[name] = true
+		}
+	}
+	out := make([]string, 0, len(names))
+	for name := range names {
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func kubeSELinuxType(pod *kubePodSecurityContext, container *kubeSecurityContext) string {
+	if container != nil && container.SELinuxOptions != nil {
+		return container.SELinuxOptions.Type
+	}
+	if pod != nil && pod.SELinuxOptions != nil {
+		return pod.SELinuxOptions.Type
+	}
+	return ""
+}
+
+func kubeHostProcess(pod *kubePodSecurityContext, container *kubeSecurityContext) bool {
+	if container != nil && container.WindowsOptions != nil && container.WindowsOptions.HostProcess != nil {
+		return *container.WindowsOptions.HostProcess
+	}
+	return pod != nil && pod.WindowsOptions != nil && boolValue(pod.WindowsOptions.HostProcess)
+}
+
+func kubeGroups(pod *kubePodSecurityContext, container *kubeSecurityContext, user string) (string, []string, snapshot.Observation) {
+	var group *int64
+	supplemental := []string{}
+	if pod != nil {
+		group = pod.RunAsGroup
+		supplemental = groupIDs(pod.Groups)
+	}
+	if container != nil && container.RunAsGroup != nil {
+		group = container.RunAsGroup
+	}
+	if group != nil {
+		primary := strconv.FormatInt(*group, 10)
+		return primary, supplemental, kubeObserved("workload.group",
+			map[string]any{"primary": primary, "supplemental": supplemental})
+	}
+	primary := ""
+	if user == "0" {
+		primary = "0"
+	}
+	return primary, supplemental, groupObservation("", primary, supplemental, "kubectl get pod")
+}
+
+func kubeCommandObservation(container kubeContainer) snapshot.Observation {
+	switch {
+	case container.Command != nil && container.Args != nil:
+		return kubeObserved("workload.command", len(container.Command)+len(container.Args))
+	case container.Command != nil:
+		// Kubernetes ignores the image arguments when command is set.
+		return kubeObserved("workload.command", len(container.Command))
+	case container.Args != nil:
+		return kubeInferred("workload.command", len(container.Args))
+	default:
+		return kubeUnavailable("workload.command", "the command line is inherited from the uninspected image")
+	}
 }
 
 func parseKubeQuantity(value string) int64 {

@@ -1,0 +1,13 @@
+{
+  "images": [
+    {
+      "id": "sha256:020f22ae83783471a2ddaea84b1b6a432f3e950ddc814651f81792acdbc74764",
+      "repoTags": [],
+      "repoDigests": [
+        "synthetic/capadd@sha256:a301417fc3fcc77e41ee344267940c5fbee643e94d20745a9862b7d69ce85e51"
+      ],
+      "size": "1024",
+      "username": ""
+    }
+  ]
+}

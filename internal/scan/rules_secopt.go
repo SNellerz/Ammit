@@ -62,12 +62,18 @@ func init() {
 	registerRule(Rule{
 		ID: "AMMIT-SECOPT-004", Name: "selinux_labeling_disabled", Title: "SELinux labeling disabled",
 		Area: "SECOPT", Severity: SeverityMedium,
-		Description: "Checks for explicitly disabled SELinux container labeling.",
+		Description: "Checks for disabled SELinux container labeling or the unconfined spc_t type.",
 		Rationale:   "Disabling SELinux labels removes host-enforced isolation policy between the container and protected resources.",
 		References:  []string{"https://docs.docker.com/engine/security/selinux/"},
-		Remediation: Remediation{Text: "Remove label=disable and apply an appropriate SELinux label.", DockerRun: "remove --security-opt label=disable"},
-		Evaluate: securityOptFailure("label", "disable",
-			"label=disable turns off SELinux separation for this container."),
+		Remediation: Remediation{Text: "Remove label=disable or label=type:spc_t and apply an appropriate SELinux label.", DockerRun: "remove --security-opt label=disable"},
+		Evaluate: func(t *Target, r *Rule) []Finding {
+			if out := securityOptFailure("label", "disable",
+				"label=disable turns off SELinux separation for this container.")(t, r); len(out) > 0 {
+				return out
+			}
+			return securityOptFailure("label", "type:spc_t",
+				"SELinux type spc_t runs the container unconfined.")(t, r)
+		},
 	})
 
 	registerRule(Rule{

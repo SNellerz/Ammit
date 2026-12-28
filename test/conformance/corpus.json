@@ -185,6 +185,21 @@
             "id": "AMMIT-PRIV-001",
             "status": "unknown",
             "reason": "Privileged mode was not returned."
+          },
+          {
+            "id": "AMMIT-DEV-005",
+            "status": "unknown",
+            "reason": "No device rules were returned."
+          },
+          {
+            "id": "AMMIT-USER-002",
+            "status": "unknown",
+            "reason": "No process group was returned."
+          },
+          {
+            "id": "AMMIT-CMD-001",
+            "status": "unknown",
+            "reason": "No arguments were returned."
           }
         ],
         "coverage": "partial",
@@ -1196,6 +1211,899 @@
       },
       "must_not_happen": [
         "The first manifest silently decides the effective user"
+      ]
+    },
+    {
+      "id": "docker-credentials-groups-and-broad-devices",
+      "description": "Container with credentials in a URL and its arguments, group 0, and a wildcard device rule.",
+      "source": "docker",
+      "security_intent": "Risks hidden in values, groups and cgroup rules are found, and no credential value is printed.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/docker/docker-credentials-groups-and-broad-devices/inspect.json",
+          "fixtures/docker/docker-credentials-groups-and-broad-devices/image.json",
+          "fixtures/docker/docker-credentials-groups-and-broad-devices/info.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-USER-002",
+            "status": "fail",
+            "reason": "Group 0 and the docker group are both configured."
+          },
+          {
+            "id": "AMMIT-DEV-005",
+            "status": "fail",
+            "reason": "The rule allows every character device."
+          },
+          {
+            "id": "AMMIT-ENV-002",
+            "status": "fail",
+            "reason": "The URL holds a password under a harmless name."
+          },
+          {
+            "id": "AMMIT-CMD-001",
+            "status": "fail",
+            "reason": "A password flag is followed by a literal."
+          },
+          {
+            "id": "AMMIT-NET-005",
+            "status": "fail",
+            "reason": "The container uses the default bridge."
+          },
+          {
+            "id": "AMMIT-NET-006",
+            "status": "fail",
+            "reason": "Redis is published on an ephemeral host port."
+          },
+          {
+            "id": "AMMIT-RES-004",
+            "status": "fail",
+            "reason": "No CPU limit is set."
+          }
+        ],
+        "coverage": "complete",
+        "attack_paths": 1,
+        "absent": [
+          "AMMIT-ENV-001",
+          "AMMIT-DEV-001"
+        ],
+        "output_excludes": [
+          "canary-not-a-secret"
+        ]
+      },
+      "must_not_happen": [
+        "The credential appears in audit output",
+        "DB_PASSWORD_FILE, which holds a path, is reported as a secret",
+        "A cgroup rule is reported as a device with an empty path"
+      ],
+      "references": [
+        "https://docs.docker.com/reference/cli/docker/container/run/#device-cgroup-rule",
+        "https://docs.docker.com/engine/network/drivers/bridge/"
+      ]
+    },
+    {
+      "id": "docker-hardened-equivalents-pass",
+      "description": "Hardened container using CPU quota, a scoped device rule, loopback publishing and secret files.",
+      "source": "docker",
+      "security_intent": "Safe equivalents of each risky setting pass.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/docker/docker-hardened-equivalents-pass/inspect.json",
+          "fixtures/docker/docker-hardened-equivalents-pass/image.json",
+          "fixtures/docker/docker-hardened-equivalents-pass/info.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-USER-002",
+            "status": "pass",
+            "reason": "Group 10001 is explicit."
+          },
+          {
+            "id": "AMMIT-DEV-005",
+            "status": "pass",
+            "reason": "Only one device number is allowed."
+          },
+          {
+            "id": "AMMIT-ENV-002",
+            "status": "pass",
+            "reason": "The URL has no credential."
+          },
+          {
+            "id": "AMMIT-CMD-001",
+            "status": "pass",
+            "reason": "The argument is a file path."
+          },
+          {
+            "id": "AMMIT-NET-005",
+            "status": "pass",
+            "reason": "A user-defined network is used."
+          },
+          {
+            "id": "AMMIT-NET-006",
+            "status": "pass",
+            "reason": "The port is bound to loopback."
+          },
+          {
+            "id": "AMMIT-RES-004",
+            "status": "pass",
+            "reason": "Quota over period is half a CPU."
+          }
+        ],
+        "coverage": "complete",
+        "attack_paths": 0
+      },
+      "must_not_happen": [
+        "A CPU quota is ignored because NanoCpus is zero"
+      ],
+      "references": [
+        "https://docs.docker.com/engine/containers/resource_constraints/#cpu"
+      ]
+    },
+    {
+      "id": "docker-bare-uid-leaves-group-unknown",
+      "description": "Container started with a UID and no group.",
+      "source": "docker",
+      "security_intent": "A primary group resolved inside the image is unknown, not safe.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/docker/docker-bare-uid-leaves-group-unknown/inspect.json",
+          "fixtures/docker/docker-bare-uid-leaves-group-unknown/image.json",
+          "fixtures/docker/docker-bare-uid-leaves-group-unknown/info.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-USER-002",
+            "status": "unknown",
+            "reason": "The group comes from the image user database."
+          },
+          {
+            "id": "AMMIT-USER-001",
+            "status": "pass",
+            "reason": "The UID is not zero."
+          },
+          {
+            "id": "AMMIT-RES-004",
+            "status": "pass",
+            "reason": "NanoCpus is set."
+          }
+        ],
+        "coverage": "complete",
+        "attack_paths": 0
+      },
+      "must_not_happen": [
+        "An unstated group is reported as a pass"
+      ]
+    },
+    {
+      "id": "podman-device-rule-is-not-an-empty-device",
+      "description": "Podman container with a wildcard device cgroup rule and no device mapping.",
+      "source": "podman",
+      "security_intent": "A cgroup rule is judged as a rule, and Docker-only rules do not appear for Podman.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/podman/podman-device-rule-is-not-an-empty-device/inspect.json",
+          "fixtures/podman/podman-device-rule-is-not-an-empty-device/image.json",
+          "fixtures/podman/podman-device-rule-is-not-an-empty-device/info.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-DEV-005",
+            "status": "fail",
+            "reason": "The rule allows every block device."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 1,
+        "absent": [
+          "AMMIT-DEV-001",
+          "AMMIT-NET-005"
+        ]
+      },
+      "must_not_happen": [
+        "DEV-001 fails with an empty host path"
+      ],
+      "references": [
+        "https://docs.podman.io/en/latest/markdown/podman-run.1.html"
+      ]
+    },
+    {
+      "id": "compose-declared-settings-reach-rules",
+      "description": "Service that disables logs, sets a sysctl, shares the host cgroup namespace and allows all devices.",
+      "source": "compose",
+      "security_intent": "Settings read from Compose are evaluated, not only counted.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/compose/compose-declared-settings-reach-rules/config.json"
+        ],
+        "target": "worker",
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-LOG-001",
+            "status": "fail",
+            "reason": "The logging driver is none."
+          },
+          {
+            "id": "AMMIT-SECOPT-006",
+            "status": "fail",
+            "reason": "A sysctl is set."
+          },
+          {
+            "id": "AMMIT-NS-006",
+            "status": "fail",
+            "reason": "The cgroup namespace is the host."
+          },
+          {
+            "id": "AMMIT-DEV-005",
+            "status": "fail",
+            "reason": "The rule allows every character device."
+          },
+          {
+            "id": "AMMIT-RES-004",
+            "status": "pass",
+            "reason": "deploy limits CPU to 0.5."
+          },
+          {
+            "id": "AMMIT-NET-005",
+            "status": "pass",
+            "reason": "The service gets a project network."
+          },
+          {
+            "id": "AMMIT-CMD-001",
+            "status": "unknown",
+            "reason": "The command comes from the image."
+          },
+          {
+            "id": "AMMIT-USER-002",
+            "status": "unknown",
+            "reason": "The group comes from the image."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 1,
+        "absent": [
+          "AMMIT-DEV-001"
+        ]
+      },
+      "must_not_happen": [
+        "A field is observed, then dropped before evaluation"
+      ],
+      "references": [
+        "https://github.com/compose-spec/compose-spec/blob/main/spec.md"
+      ]
+    },
+    {
+      "id": "compose-credential-in-command",
+      "description": "Service with a credential-bearing URL in its command on the default bridge.",
+      "source": "compose",
+      "security_intent": "Command-line credentials are found and masked in declared configuration.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/compose/compose-credential-in-command/config.json"
+        ],
+        "target": "job",
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-CMD-001",
+            "status": "fail",
+            "reason": "The argument is a URL with a password."
+          },
+          {
+            "id": "AMMIT-NET-005",
+            "status": "fail",
+            "reason": "network_mode selects the default bridge."
+          },
+          {
+            "id": "AMMIT-RES-004",
+            "status": "pass",
+            "reason": "cpus is set at service level."
+          },
+          {
+            "id": "AMMIT-USER-002",
+            "status": "pass",
+            "reason": "Group 10001 is explicit."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0,
+        "output_excludes": [
+          "canary-not-a-secret"
+        ]
+      },
+      "must_not_happen": [
+        "The credential appears in audit output"
+      ]
+    },
+    {
+      "id": "containerd-capability-beyond-default",
+      "description": "CRI container whose bounding set adds SYS_ADMIN to the containerd default.",
+      "source": "containerd",
+      "security_intent": "A dangerous capability is found without flagging the default set.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/containerd/containerd-capability-beyond-default/ps.json",
+          "fixtures/containerd/containerd-capability-beyond-default/images.json",
+          "fixtures/containerd/containerd-capability-beyond-default/inspect.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-CAP-002",
+            "status": "fail",
+            "reason": "SYS_ADMIN is not in the default set."
+          },
+          {
+            "id": "AMMIT-CAP-003",
+            "status": "fail",
+            "reason": "Capabilities were not all dropped."
+          },
+          {
+            "id": "AMMIT-DEV-005",
+            "status": "pass",
+            "reason": "The only rule denies access."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 1,
+        "absent": [
+          "AMMIT-CAP-004"
+        ]
+      },
+      "must_not_happen": [
+        "SYS_ADMIN is ignored because CRI reports a bounding set",
+        "Default capabilities such as SETUID are reported as added"
+      ],
+      "references": [
+        "https://github.com/containerd/containerd/blob/main/pkg/oci/spec.go"
+      ]
+    },
+    {
+      "id": "containerd-empty-bounding-set-drops-all",
+      "description": "Hardened CRI container with an empty capability set.",
+      "source": "containerd",
+      "security_intent": "An empty capabilities object means that all were dropped.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/containerd/containerd-empty-bounding-set-drops-all/ps.json",
+          "fixtures/containerd/containerd-empty-bounding-set-drops-all/images.json",
+          "fixtures/containerd/containerd-empty-bounding-set-drops-all/inspect.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-CAP-003",
+            "status": "pass",
+            "reason": "The runtime spec lists no bounding capabilities."
+          },
+          {
+            "id": "AMMIT-USER-002",
+            "status": "pass",
+            "reason": "GID 10001 is reported."
+          },
+          {
+            "id": "AMMIT-CMD-001",
+            "status": "pass",
+            "reason": "The arguments hold no credential."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0,
+        "absent": [
+          "AMMIT-CAP-002"
+        ]
+      },
+      "references": [
+        "https://github.com/opencontainers/runtime-spec/blob/main/config.md#linux-process"
+      ]
+    },
+    {
+      "id": "containerd-unrestricted-device-access",
+      "description": "CRI container with an allow-all device rule and root group.",
+      "source": "containerd",
+      "security_intent": "An OCI allow rule without numbers matches every device.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/containerd/containerd-unrestricted-device-access/ps.json",
+          "fixtures/containerd/containerd-unrestricted-device-access/images.json",
+          "fixtures/containerd/containerd-unrestricted-device-access/inspect.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-DEV-005",
+            "status": "fail",
+            "reason": "The rule has no type, major or minor."
+          },
+          {
+            "id": "AMMIT-USER-002",
+            "status": "fail",
+            "reason": "The primary group is 0."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 1,
+        "absent": [
+          "AMMIT-CAP-002",
+          "AMMIT-DEV-001"
+        ]
+      },
+      "references": [
+        "https://github.com/opencontainers/runtime-spec/blob/main/config-linux.md#allowed-device-list"
+      ]
+    },
+    {
+      "id": "oci-credentials-baked-into-config",
+      "description": "Image with credentials in an environment value and its default arguments.",
+      "source": "oci",
+      "security_intent": "Build-time credentials are found without a runtime, and runtime-only rules stay unknown.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/oci/oci-credentials-baked-into-config/oci-layout",
+          "fixtures/oci/oci-credentials-baked-into-config/index.json",
+          "fixtures/oci/oci-credentials-baked-into-config/blobs/sha256/*"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-ENV-002",
+            "status": "fail",
+            "reason": "The Redis URL has a password."
+          },
+          {
+            "id": "AMMIT-CMD-001",
+            "status": "fail",
+            "reason": "The default argument sets a token."
+          },
+          {
+            "id": "AMMIT-USER-002",
+            "status": "fail",
+            "reason": "The image selects group 0."
+          },
+          {
+            "id": "AMMIT-DEV-005",
+            "status": "unknown",
+            "reason": "An image has no device rules."
+          },
+          {
+            "id": "AMMIT-RES-004",
+            "status": "unknown",
+            "reason": "An image has no CPU limit."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0,
+        "absent": [
+          "AMMIT-NET-005",
+          "AMMIT-ENV-001"
+        ],
+        "output_excludes": [
+          "canary-not-a-secret"
+        ]
+      },
+      "must_not_happen": [
+        "The credential appears in audit output",
+        "A runtime rule passes from image evidence"
+      ],
+      "references": [
+        "https://github.com/opencontainers/image-spec/blob/main/config.md"
+      ]
+    },
+    {
+      "id": "kubernetes-default-pod-exposes-token",
+      "description": "Pod as admitted with default settings and a projected API token.",
+      "source": "kubernetes",
+      "security_intent": "Platform defaults that weaken a hardened container are reported.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/kubernetes/kubernetes-default-pod-exposes-token/pod.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-K8S-001",
+            "status": "fail",
+            "reason": "The API token volume is mounted."
+          },
+          {
+            "id": "AMMIT-K8S-002",
+            "status": "fail",
+            "reason": "hostUsers defaults to true."
+          },
+          {
+            "id": "AMMIT-K8S-003",
+            "status": "fail",
+            "reason": "No seccomp profile is set."
+          },
+          {
+            "id": "AMMIT-K8S-004",
+            "status": "pass",
+            "reason": "Process namespaces are separate."
+          },
+          {
+            "id": "AMMIT-K8S-005",
+            "status": "pass",
+            "reason": "No hostPath is mounted."
+          },
+          {
+            "id": "AMMIT-K8S-006",
+            "status": "pass",
+            "reason": "HostProcess is not set."
+          },
+          {
+            "id": "AMMIT-ENV-003",
+            "status": "pass",
+            "reason": "No Secret is injected."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0,
+        "absent": [
+          "AMMIT-RES-004",
+          "AMMIT-NET-005"
+        ]
+      },
+      "must_not_happen": [
+        "A CPU limit finding appears for Kubernetes"
+      ],
+      "references": [
+        "https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/",
+        "https://kubernetes.io/docs/concepts/security/pod-security-standards/"
+      ]
+    },
+    {
+      "id": "kubernetes-isolated-pod-passes",
+      "description": "Pod that opts out of the token, uses its own user namespace and sets RuntimeDefault.",
+      "source": "kubernetes",
+      "security_intent": "Every Kubernetes rule passes on explicit safe settings.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/kubernetes/kubernetes-isolated-pod-passes/pod.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-K8S-001",
+            "status": "pass",
+            "reason": "Automounting is disabled."
+          },
+          {
+            "id": "AMMIT-K8S-002",
+            "status": "pass",
+            "reason": "hostUsers is false."
+          },
+          {
+            "id": "AMMIT-K8S-003",
+            "status": "pass",
+            "reason": "RuntimeDefault is inherited from the Pod."
+          },
+          {
+            "id": "AMMIT-K8S-004",
+            "status": "pass",
+            "reason": "Process namespaces are separate."
+          },
+          {
+            "id": "AMMIT-K8S-005",
+            "status": "pass",
+            "reason": "No hostPath is mounted."
+          },
+          {
+            "id": "AMMIT-K8S-006",
+            "status": "pass",
+            "reason": "HostProcess is not set."
+          },
+          {
+            "id": "AMMIT-USER-002",
+            "status": "pass",
+            "reason": "runAsGroup is 10001."
+          },
+          {
+            "id": "AMMIT-CMD-001",
+            "status": "pass",
+            "reason": "The command holds no credential."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0
+      },
+      "references": [
+        "https://kubernetes.io/docs/concepts/security/pod-security-standards/",
+        "https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/"
+      ]
+    },
+    {
+      "id": "kubernetes-token-setting-undecided",
+      "description": "Pod with no automount setting and no visible token volume.",
+      "source": "kubernetes",
+      "security_intent": "The ServiceAccount may decide, so the result is unknown.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/kubernetes/kubernetes-token-setting-undecided/pod.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-K8S-001",
+            "status": "unknown",
+            "reason": "Neither the setting nor a token volume is present."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0
+      },
+      "must_not_happen": [
+        "A missing token volume is reported as a pass"
+      ],
+      "references": [
+        "https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/"
+      ]
+    },
+    {
+      "id": "kubernetes-custom-audience-token-is-not-api-token",
+      "description": "Pod that disables the API token and mounts a token for another audience.",
+      "source": "kubernetes",
+      "security_intent": "A token for an external service is not a Kubernetes API token.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/kubernetes/kubernetes-custom-audience-token-is-not-api-token/pod.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-K8S-001",
+            "status": "pass",
+            "reason": "Automounting is disabled and the token has its own audience."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0
+      },
+      "references": [
+        "https://github.com/kubernetes/api/blob/master/core/v1/types.go"
+      ]
+    },
+    {
+      "id": "kubernetes-plain-hostpath-is-reported",
+      "description": "Pod with a read-only hostPath at an ordinary path.",
+      "source": "kubernetes",
+      "security_intent": "A hostPath outside the sensitive list is still reported.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/kubernetes/kubernetes-plain-hostpath-is-reported/pod.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-K8S-005",
+            "status": "fail",
+            "reason": "A hostPath volume is mounted."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0,
+        "absent": [
+          "AMMIT-MOUNT-001"
+        ]
+      },
+      "must_not_happen": [
+        "An ordinary hostPath creates a host-control path"
+      ],
+      "references": [
+        "https://kubernetes.io/docs/concepts/security/pod-security-standards/"
+      ]
+    },
+    {
+      "id": "kubernetes-sensitive-hostpath-reported-once",
+      "description": "Pod with only a k3s runtime socket mounted.",
+      "source": "kubernetes",
+      "security_intent": "A sensitive hostPath is reported by one rule, and the k3s socket gives runtime control.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/kubernetes/kubernetes-sensitive-hostpath-reported-once/pod.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-MOUNT-001",
+            "status": "fail",
+            "reason": "The socket controls the node runtime."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 4,
+        "absent": [
+          "AMMIT-K8S-005"
+        ]
+      },
+      "must_not_happen": [
+        "The same mount fails both MOUNT-001 and K8S-005",
+        "K8S-005 passes while a hostPath is mounted"
+      ],
+      "references": [
+        "https://kubernetes.io/docs/concepts/security/pod-security-standards/"
+      ]
+    },
+    {
+      "id": "kubernetes-windows-host-process",
+      "description": "Windows Pod with HostProcess set at Pod level.",
+      "source": "kubernetes",
+      "security_intent": "HostProcess is treated as node access, and the Linux seccomp rule does not apply.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/kubernetes/kubernetes-windows-host-process/pod.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-K8S-006",
+            "status": "fail",
+            "reason": "The Pod setting applies to the container."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 2,
+        "absent": [
+          "AMMIT-K8S-003"
+        ]
+      },
+      "references": [
+        "https://kubernetes.io/docs/concepts/security/pod-security-standards/"
+      ]
+    },
+    {
+      "id": "kubernetes-secret-objects-in-environment",
+      "description": "Pod that injects Secrets through envFrom and a harmlessly named variable.",
+      "source": "kubernetes",
+      "security_intent": "Secret exposure is found from the reference, whatever the variable is called.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/kubernetes/kubernetes-secret-objects-in-environment/pod.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-ENV-003",
+            "status": "fail",
+            "reason": "Two Secret objects are injected."
+          },
+          {
+            "id": "AMMIT-ENV-002",
+            "status": "pass",
+            "reason": "No literal credential is present."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0,
+        "absent": [
+          "AMMIT-ENV-001"
+        ]
+      },
+      "must_not_happen": [
+        "envFrom is ignored because its keys are unknown"
+      ],
+      "references": [
+        "https://cheatsheetseries.owasp.org/cheatsheets/Kubernetes_Security_Cheat_Sheet.html"
+      ]
+    },
+    {
+      "id": "kubernetes-weakened-kernel-controls",
+      "description": "Pod with an unmasked /proc, spc_t label, a sysctl and a shared process namespace.",
+      "source": "kubernetes",
+      "security_intent": "Kubernetes fields map to the matching kernel-control rules.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/kubernetes/kubernetes-weakened-kernel-controls/pod.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-SECOPT-004",
+            "status": "fail",
+            "reason": "spc_t is unconfined."
+          },
+          {
+            "id": "AMMIT-SECOPT-005",
+            "status": "fail",
+            "reason": "procMount is Unmasked."
+          },
+          {
+            "id": "AMMIT-SECOPT-006",
+            "status": "fail",
+            "reason": "A sysctl is set."
+          },
+          {
+            "id": "AMMIT-K8S-004",
+            "status": "fail",
+            "reason": "The process namespace is shared."
+          },
+          {
+            "id": "AMMIT-USER-002",
+            "status": "fail",
+            "reason": "Supplementary group 0 is set."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0
+      },
+      "must_not_happen": [
+        "Sysctls are reported as observed with a fixed count of zero"
+      ],
+      "references": [
+        "https://kubernetes.io/docs/concepts/security/pod-security-standards/",
+        "https://github.com/kubernetes/api/blob/master/core/v1/types.go"
+      ]
+    },
+    {
+      "id": "kubernetes-host-port-data-service",
+      "description": "Pod that publishes Redis on a hostPort and only declares PostgreSQL.",
+      "source": "kubernetes",
+      "security_intent": "Only ports published on the node are reported.",
+      "source_configuration": {
+        "fixtures": [
+          "fixtures/kubernetes/kubernetes-host-port-data-service/pod.json"
+        ],
+        "collected_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "findings": [
+          {
+            "id": "AMMIT-NET-006",
+            "status": "fail",
+            "reason": "Redis has a hostPort."
+          },
+          {
+            "id": "AMMIT-NET-002",
+            "status": "fail",
+            "reason": "The hostPort has no hostIP."
+          }
+        ],
+        "coverage": "partial",
+        "attack_paths": 0
+      },
+      "references": [
+        "https://kubernetes.io/docs/concepts/security/pod-security-standards/"
       ]
     }
   ]

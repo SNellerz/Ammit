@@ -79,6 +79,10 @@ func Build(snap snapshot.Snapshot, findings []scan.Finding) Graph {
 		add("privileged", NodePrimitive, "privileged container capability", "AMMIT-PRIV-001")
 		edge("workload", "privileged", "AMMIT-PRIV-001", "privileged mode broadens host-visible kernel access", snap.Confidence())
 	}
+	if hasRule(active, "AMMIT-K8S-006") {
+		add("host-process", NodePrimitive, "Windows HostProcess container", "AMMIT-K8S-006")
+		edge("workload", "host-process", "AMMIT-K8S-006", "the process runs directly on the node", snap.Confidence())
+	}
 	if hasRule(active, "AMMIT-NS-001") || hasRule(active, "AMMIT-NS-002") || hasRule(active, "AMMIT-NS-003") {
 		add("host-namespace", NodePrimitive, "host namespace access", matchingIDs(active, "AMMIT-NS-001", "AMMIT-NS-002", "AMMIT-NS-003")...)
 		edge("workload", "host-namespace", matchingFirst(active, "AMMIT-NS-001", "AMMIT-NS-002", "AMMIT-NS-003"), "host namespace removes workload isolation", snap.Confidence())
@@ -88,10 +92,10 @@ func Build(snap snapshot.Snapshot, findings []scan.Finding) Graph {
 		edge("workload", "kernel-capability", matchingFirst(active, "AMMIT-CAP-001", "AMMIT-CAP-002"), "dangerous capability permits sensitive kernel operations", snap.Confidence())
 	}
 	if hasRule(active, "AMMIT-MOUNT-001") || hasRule(active, "AMMIT-DEV-001") ||
-		hasRule(active, "AMMIT-DEV-002") || hasRule(active, "AMMIT-DEV-003") {
-		ids := matchingIDs(active, "AMMIT-MOUNT-001", "AMMIT-DEV-001", "AMMIT-DEV-002", "AMMIT-DEV-003")
+		hasRule(active, "AMMIT-DEV-002") || hasRule(active, "AMMIT-DEV-003") || hasRule(active, "AMMIT-DEV-005") {
+		ids := matchingIDs(active, "AMMIT-MOUNT-001", "AMMIT-DEV-001", "AMMIT-DEV-002", "AMMIT-DEV-003", "AMMIT-DEV-005")
 		add("host-object", NodeExposure, "sensitive host object exposed", ids...)
-		edge("workload", "host-object", matchingFirst(active, "AMMIT-MOUNT-001", "AMMIT-DEV-001", "AMMIT-DEV-002", "AMMIT-DEV-003"), "host filesystem or device is reachable from workload", snap.Confidence())
+		edge("workload", "host-object", matchingFirst(active, "AMMIT-MOUNT-001", "AMMIT-DEV-001", "AMMIT-DEV-002", "AMMIT-DEV-003", "AMMIT-DEV-005"), "host filesystem or device is reachable from workload", snap.Confidence())
 	}
 	if hasRule(active, "AMMIT-NET-001") || hasRule(active, "AMMIT-NET-002") {
 		ids := matchingIDs(active, "AMMIT-NET-001", "AMMIT-NET-002")
@@ -104,7 +108,7 @@ func Build(snap snapshot.Snapshot, findings []scan.Finding) Graph {
 		edge("workload", "runtime-control", "AMMIT-MOUNT-001", "a sensitive runtime socket is writable or control-capable", snap.Confidence())
 	}
 
-	hostSources := nodeIDs(nodes, "privileged", "kernel-capability", "host-namespace", "runtime-control", "host-object")
+	hostSources := nodeIDs(nodes, "privileged", "host-process", "kernel-capability", "host-namespace", "runtime-control", "host-object")
 	if len(hostSources) > 0 {
 		add("host-control", NodeHost, "host-level control")
 		add("host-impact", NodeImpact, "host compromise or persistent disruption")
@@ -183,7 +187,9 @@ func isRuntimeSocket(path string) bool {
 	case "/var/run/docker.sock", "/run/docker.sock",
 		"/var/run/containerd/containerd.sock", "/run/containerd/containerd.sock",
 		"/var/run/podman/podman.sock", "/run/podman/podman.sock",
-		"/var/run/crio/crio.sock", "/run/crio/crio.sock":
+		"/var/run/crio/crio.sock", "/run/crio/crio.sock",
+		"/var/run/k3s/containerd/containerd.sock", "/run/k3s/containerd/containerd.sock",
+		"/var/run/cri-dockerd.sock", "/run/cri-dockerd.sock":
 		return true
 	default:
 		return false

@@ -40,9 +40,9 @@ var coverageDomains = []fieldDomain{
 	{"namespaces", []string{"workload.namespaces"}},
 	{"network", []string{"workload.ports", "workload.publish_all_ports", "workload.extra_hosts"}},
 	{"resources", []string{"workload.resources"}},
-	{"environment", []string{"workload.environment"}},
+	{"environment", []string{"workload.environment", "workload.command"}},
 	{"image", []string{"image.id", "image.reference", "image.created", "image.user"}},
-	{"host", []string{"host.runtime", "host.security_options", "host.cgroup", "host.userns_remap", "host.live_restore", "host.experimental", "host.insecure_registries", "host.swarm_state"}},
+	{"host", []string{"host.runtime", "host.security_options", "host.cgroup", "host.userns_remap", "host.live_restore", "host.experimental", "host.insecure_registries", "host.swarm_state", "host.api_exposure"}},
 }
 
 func BuildCoverage(observations []Observation) Coverage {

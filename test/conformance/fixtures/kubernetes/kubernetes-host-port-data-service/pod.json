@@ -1,0 +1,59 @@
+{
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+    "name": "hostport",
+    "namespace": "synthetic",
+    "uid": "00000000-0000-4000-8000-000000000001"
+  },
+  "spec": {
+    "containers": [
+      {
+        "name": "app",
+        "image": "synthetic/hostport@sha256:5250b835c2572c2b2ca6d363ab1c9782d312d40905222bdfce25b85bc3191186",
+        "command": [
+          "/app"
+        ],
+        "securityContext": {
+          "allowPrivilegeEscalation": false,
+          "readOnlyRootFilesystem": true,
+          "runAsNonRoot": true,
+          "runAsUser": 10001,
+          "runAsGroup": 10001,
+          "capabilities": {
+            "drop": [
+              "ALL"
+            ]
+          }
+        },
+        "resources": {
+          "limits": {
+            "memory": "64Mi"
+          }
+        },
+        "ports": [
+          {
+            "containerPort": 6379,
+            "hostPort": 6379
+          },
+          {
+            "containerPort": 5432
+          }
+        ]
+      }
+    ]
+  },
+  "status": {
+    "phase": "Running",
+    "containerStatuses": [
+      {
+        "name": "app",
+        "image": "synthetic/hostport@sha256:5250b835c2572c2b2ca6d363ab1c9782d312d40905222bdfce25b85bc3191186",
+        "imageID": "synthetic/hostport@sha256:5250b835c2572c2b2ca6d363ab1c9782d312d40905222bdfce25b85bc3191186",
+        "containerID": "containerd://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ready": true,
+        "restartCount": 0
+      }
+    ]
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+    "name": "isolated",
+    "namespace": "synthetic",
+    "uid": "00000000-0000-4000-8000-000000000001"
+  },
+  "spec": {
+    "automountServiceAccountToken": false,
+    "hostUsers": false,
+    "securityContext": {
+      "seccompProfile": {
+        "type": "RuntimeDefault"
+      }
+    },
+    "containers": [
+      {
+        "name": "app",
+        "image": "synthetic/isolated@sha256:b6f526c74c1998e24bc8b66b7b881e66f41fc66aa783932ec3cbe1a535d6457b",
+        "command": [
+          "/app"
+        ],
+        "securityContext": {
+          "allowPrivilegeEscalation": false,
+          "readOnlyRootFilesystem": true,
+          "runAsNonRoot": true,
+          "runAsUser": 10001,
+          "runAsGroup": 10001,
+          "capabilities": {
+            "drop": [
+              "ALL"
+            ]
+          }
+        },
+        "resources": {
+          "limits": {
+            "memory": "64Mi"
+          }
+        }
+      }
+    ]
+  },
+  "status": {
+    "phase": "Running",
+    "containerStatuses": [
+      {
+        "name": "app",
+        "image": "synthetic/isolated@sha256:b6f526c74c1998e24bc8b66b7b881e66f41fc66aa783932ec3cbe1a535d6457b",
+        "imageID": "synthetic/isolated@sha256:b6f526c74c1998e24bc8b66b7b881e66f41fc66aa783932ec3cbe1a535d6457b",
+        "containerID": "containerd://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ready": true,
+        "restartCount": 0
+      }
+    ]
+  }
+}

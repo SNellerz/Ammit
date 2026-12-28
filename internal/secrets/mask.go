@@ -79,3 +79,85 @@ func maskURL(match string) string {
 	}
 	return scheme + Marker + rest[at:]
 }
+
+// HasCredential reports whether text holds a literal credential: a password in
+// a URL, a password-like assignment, or an Authorization header. It is stricter
+// than MaskText because its result is reported as a finding.
+func HasCredential(text string) bool {
+	for _, match := range urlPattern.FindAllString(text, -1) {
+		masked := maskURL(match)
+		if masked == match {
+			continue
+		}
+		userinfo := strings.TrimPrefix(match, match[:strings.Index(match, "://")+3])
+		userinfo = userinfo[:strings.LastIndex(userinfo, "@")]
+		if _, password, found := strings.Cut(userinfo, ":"); found && literalValue(password) {
+			return true
+		}
+	}
+	for _, match := range assignmentPattern.FindAllString(text, -1) {
+		name, value, _ := strings.Cut(match, "=")
+		if credentialName(name) && literalValue(value) {
+			return true
+		}
+	}
+	for _, parts := range flagValuePattern.FindAllStringSubmatch(text, -1) {
+		if credentialName(parts[2]) && literalValue(parts[4]) {
+			return true
+		}
+	}
+	for _, match := range authorizationPattern.FindAllString(text, -1) {
+		_, value, _ := strings.Cut(match, ":")
+		fields := strings.Fields(value)
+		if len(fields) > 0 && literalValue(fields[len(fields)-1]) {
+			return true
+		}
+	}
+	return false
+}
+
+// HasCredentialArgs applies HasCredential to a command line and also detects a
+// password-like flag followed by a literal value.
+func HasCredentialArgs(args []string) bool {
+	for i, arg := range args {
+		if HasCredential(arg) {
+			return true
+		}
+		if i+1 < len(args) && strings.HasPrefix(arg, "-") && !strings.ContainsAny(arg, "= \t") &&
+			credentialName(arg) && !strings.HasPrefix(args[i+1], "-") && literalValue(args[i+1]) {
+			return true
+		}
+	}
+	return false
+}
+
+// credentialName excludes names that point at a credential, such as
+// --password-file, rather than carrying one.
+func credentialName(name string) bool {
+	name = strings.ToUpper(strings.TrimSpace(name))
+	for _, suffix := range []string{"FILE", "PATH", "DIR", "URL", "URI", "TTL", "NAME", "STDIN", "TYPE"} {
+		if strings.HasSuffix(name, suffix) {
+			return false
+		}
+	}
+	for _, hint := range []string{"PASSWORD", "PASSWD", "PWD", "SECRET", "TOKEN", "APIKEY", "API_KEY", "API-KEY", "ACCESS_KEY", "ACCESS-KEY"} {
+		if strings.Contains(name, hint) {
+			return true
+		}
+	}
+	return false
+}
+
+// literalValue rejects empty values, variable references, file paths and
+// values that are already masked.
+func literalValue(value string) bool {
+	value = strings.Trim(strings.TrimSpace(value), `"'`)
+	switch {
+	case value == "", strings.HasPrefix(value, "$"), strings.HasPrefix(value, "/"),
+		strings.HasPrefix(value, "<"), strings.HasPrefix(value, "{{"), strings.Contains(value, Marker),
+		strings.EqualFold(value, "true"), strings.EqualFold(value, "false"):
+		return false
+	default:
+		return true
+	}
+}

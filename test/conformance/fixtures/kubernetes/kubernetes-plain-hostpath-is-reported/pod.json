@@ -1,0 +1,65 @@
+{
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+    "name": "plainhp",
+    "namespace": "synthetic",
+    "uid": "00000000-0000-4000-8000-000000000001"
+  },
+  "spec": {
+    "volumes": [
+      {
+        "name": "v0",
+        "hostPath": {
+          "path": "/srv/synthetic"
+        }
+      }
+    ],
+    "containers": [
+      {
+        "name": "app",
+        "image": "synthetic/plainhp@sha256:baf787e69bacfe3db835dd9125cdcfaf0b28763579bbe0ca4e98a9b3bb9a7046",
+        "command": [
+          "/app"
+        ],
+        "securityContext": {
+          "allowPrivilegeEscalation": false,
+          "readOnlyRootFilesystem": true,
+          "runAsNonRoot": true,
+          "runAsUser": 10001,
+          "runAsGroup": 10001,
+          "capabilities": {
+            "drop": [
+              "ALL"
+            ]
+          }
+        },
+        "resources": {
+          "limits": {
+            "memory": "64Mi"
+          }
+        },
+        "volumeMounts": [
+          {
+            "name": "v0",
+            "mountPath": "/m0",
+            "readOnly": true
+          }
+        ]
+      }
+    ]
+  },
+  "status": {
+    "phase": "Running",
+    "containerStatuses": [
+      {
+        "name": "app",
+        "image": "synthetic/plainhp@sha256:baf787e69bacfe3db835dd9125cdcfaf0b28763579bbe0ca4e98a9b3bb9a7046",
+        "imageID": "synthetic/plainhp@sha256:baf787e69bacfe3db835dd9125cdcfaf0b28763579bbe0ca4e98a9b3bb9a7046",
+        "containerID": "containerd://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ready": true,
+        "restartCount": 0
+      }
+    ]
+  }
+}

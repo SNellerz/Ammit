@@ -1,0 +1,31 @@
+{
+  "name": "synthetic-project",
+  "services": {
+    "worker": {
+      "image": "synthetic/worker@sha256:a65a38fad751558f3724ed17a5efb626cdbc819ededc42415f22ff4d032eb373",
+      "command": null,
+      "entrypoint": null,
+      "user": "10001",
+      "cap_drop": [
+        "ALL"
+      ],
+      "logging": {
+        "driver": "none"
+      },
+      "sysctls": {
+        "net.ipv4.ip_forward": "1"
+      },
+      "cgroup": "host",
+      "device_cgroup_rules": [
+        "c *:* rwm"
+      ],
+      "deploy": {
+        "resources": {
+          "limits": {
+            "cpus": 0.5
+          }
+        }
+      }
+    }
+  }
+}

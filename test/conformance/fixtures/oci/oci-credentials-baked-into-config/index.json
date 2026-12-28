@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 2,
+  "mediaType": "application/vnd.oci.image.index.v1+json",
+  "manifests": [
+    {
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "digest": "sha256:dbc74d83a9be94157e78abf69a12cda17819010b8e2a6ba8f7706f92dceb2e69",
+      "size": 248,
+      "platform": {
+        "architecture": "amd64",
+        "os": "linux"
+      },
+      "annotations": {
+        "org.opencontainers.image.ref.name": "synthetic/baked:1.0"
+      }
+    }
+  ]
+}

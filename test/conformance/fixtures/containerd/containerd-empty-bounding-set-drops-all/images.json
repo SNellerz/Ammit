@@ -1,0 +1,13 @@
+{
+  "images": [
+    {
+      "id": "sha256:fcc15a302d5abc0978a073889b3739b1768c6628775c5c58c5ceb5723969460c",
+      "repoTags": [],
+      "repoDigests": [
+        "synthetic/capnone@sha256:4316baef1171d314f2d1d1bb5b4ea18cc1b290548e5c7076f22e8a251a6dfaf9"
+      ],
+      "size": "1024",
+      "username": ""
+    }
+  ]
+}

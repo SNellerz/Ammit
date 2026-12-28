@@ -10,11 +10,15 @@ The catalogue below is generated from the same registry used by `ammit scan`.
 | [`AMMIT-CAP-002`](./AMMIT-CAP-002) | `dangerous_capability_added` | `HIGH` | Dangerous capability added |
 | [`AMMIT-CAP-003`](./AMMIT-CAP-003) | `drop_all_capabilities` | `LOW` | Capability hardening |
 | [`AMMIT-CAP-004`](./AMMIT-CAP-004) | `net_raw_capability_added` | `MEDIUM` | NET_RAW capability added |
+| [`AMMIT-CMD-001`](./AMMIT-CMD-001) | `credential_in_command_line` | `HIGH` | Credential in the command line |
 | [`AMMIT-DEV-001`](./AMMIT-DEV-001) | `host_device_exposed` | `LOW` | Host device exposed |
 | [`AMMIT-DEV-002`](./AMMIT-DEV-002) | `kernel_memory_device` | `CRITICAL` | Kernel memory device exposed |
 | [`AMMIT-DEV-003`](./AMMIT-DEV-003) | `block_device_exposed` | `HIGH` | Host block device exposed |
 | [`AMMIT-DEV-004`](./AMMIT-DEV-004) | `virtual_device_exposed` | `MEDIUM` | Virtual device exposed |
+| [`AMMIT-DEV-005`](./AMMIT-DEV-005) | `broad_device_cgroup_rule` | `HIGH` | Broad device cgroup rule |
 | [`AMMIT-ENV-001`](./AMMIT-ENV-001) | `secret_environment_variable` | `HIGH` | Secret-looking environment variable |
+| [`AMMIT-ENV-002`](./AMMIT-ENV-002) | `credential_in_environment_value` | `HIGH` | Credential embedded in an environment value |
+| [`AMMIT-ENV-003`](./AMMIT-ENV-003) | `secret_injected_as_environment` | `MEDIUM` | Kubernetes Secret injected as environment |
 | [`AMMIT-FS-001`](./AMMIT-FS-001) | `read_only_rootfs` | `LOW` | Read-only root filesystem |
 | [`AMMIT-FS-002`](./AMMIT-FS-002) | `runtime_paths_unprotected` | `HIGH` | Runtime system paths unprotected |
 | [`AMMIT-HOST-001`](./AMMIT-HOST-001) | `daemon_not_rootless` | `HIGH` | Daemon is not rootless |
@@ -25,9 +29,16 @@ The catalogue below is generated from the same registry used by `ammit scan`.
 | [`AMMIT-HOST-006`](./AMMIT-HOST-006) | `experimental_daemon` | `MEDIUM` | Experimental daemon features |
 | [`AMMIT-HOST-007`](./AMMIT-HOST-007) | `insecure_registries` | `MEDIUM` | Insecure registries configured |
 | [`AMMIT-HOST-008`](./AMMIT-HOST-008) | `swarm_active` | `LOW` | Swarm mode active |
+| [`AMMIT-HOST-009`](./AMMIT-HOST-009) | `daemon_api_unprotected` | `CRITICAL` | Docker API exposed without client authentication |
 | [`AMMIT-IMG-001`](./AMMIT-IMG-001) | `mutable_image_tag` | `MEDIUM` | Mutable or untagged image |
 | [`AMMIT-IMG-002`](./AMMIT-IMG-002) | `image_not_digest_pinned` | `LOW` | Image not digest-pinned |
 | [`AMMIT-IMG-003`](./AMMIT-IMG-003) | `old_image` | `LOW` | Old container image |
+| [`AMMIT-K8S-001`](./AMMIT-K8S-001) | `service_account_token_mounted` | `MEDIUM` | Service account token mounted |
+| [`AMMIT-K8S-002`](./AMMIT-K8S-002) | `host_users_enabled` | `LOW` | Pod uses the host user namespace |
+| [`AMMIT-K8S-003`](./AMMIT-K8S-003) | `seccomp_profile_not_set` | `MEDIUM` | Seccomp profile not set |
+| [`AMMIT-K8S-004`](./AMMIT-K8S-004) | `shared_process_namespace` | `LOW` | Pod shares one process namespace |
+| [`AMMIT-K8S-005`](./AMMIT-K8S-005) | `host_path_volume` | `MEDIUM` | HostPath volume mounted |
+| [`AMMIT-K8S-006`](./AMMIT-K8S-006) | `windows_host_process` | `CRITICAL` | Windows HostProcess container |
 | [`AMMIT-LOG-001`](./AMMIT-LOG-001) | `logs_disabled` | `LOW` | Container logs disabled |
 | [`AMMIT-MOUNT-001`](./AMMIT-MOUNT-001) | `sensitive_host_mount` | `HIGH` | Sensitive host path mounted |
 | [`AMMIT-MOUNT-010`](./AMMIT-MOUNT-010) | `shared_mount_propagation` | `HIGH` | Shared mount propagation |
@@ -35,6 +46,8 @@ The catalogue below is generated from the same registry used by `ammit scan`.
 | [`AMMIT-NET-002`](./AMMIT-NET-002) | `port_all_interfaces` | `LOW` | Port exposed on all interfaces |
 | [`AMMIT-NET-003`](./AMMIT-NET-003) | `publish_all_ports` | `LOW` | All exposed ports published |
 | [`AMMIT-NET-004`](./AMMIT-NET-004) | `host_gateway_mapping` | `INFO` | Host gateway mapping |
+| [`AMMIT-NET-005`](./AMMIT-NET-005) | `default_bridge_network` | `LOW` | Default bridge network |
+| [`AMMIT-NET-006`](./AMMIT-NET-006) | `management_port_published` | `MEDIUM` | Management or data port published |
 | [`AMMIT-NS-001`](./AMMIT-NS-001) | `host_pid_namespace` | `HIGH` | Host PID namespace |
 | [`AMMIT-NS-002`](./AMMIT-NS-002) | `host_ipc_namespace` | `MEDIUM` | Host IPC namespace |
 | [`AMMIT-NS-003`](./AMMIT-NS-003) | `host_uts_namespace` | `LOW` | Host UTS namespace |
@@ -45,6 +58,7 @@ The catalogue below is generated from the same registry used by `ammit scan`.
 | [`AMMIT-RES-001`](./AMMIT-RES-001) | `no_pid_limit` | `MEDIUM` | No PID limit |
 | [`AMMIT-RES-002`](./AMMIT-RES-002) | `oom_kill_disabled` | `MEDIUM` | OOM killing disabled |
 | [`AMMIT-RES-003`](./AMMIT-RES-003) | `no_memory_limit` | `LOW` | No memory limit |
+| [`AMMIT-RES-004`](./AMMIT-RES-004) | `no_cpu_limit` | `LOW` | No CPU limit |
 | [`AMMIT-RT-001`](./AMMIT-RT-001) | `runtime_isolation_profile` | `INFO` | Container runtime selection |
 | [`AMMIT-SECOPT-001`](./AMMIT-SECOPT-001) | `no_new_privileges` | `LOW` | no-new-privileges |
 | [`AMMIT-SECOPT-002`](./AMMIT-SECOPT-002) | `seccomp_disabled` | `HIGH` | Seccomp disabled |
@@ -54,3 +68,4 @@ The catalogue below is generated from the same registry used by `ammit scan`.
 | [`AMMIT-SECOPT-006`](./AMMIT-SECOPT-006) | `sysctls_configured` | `MEDIUM` | Container sysctls configured |
 | [`AMMIT-SECOPT-007`](./AMMIT-SECOPT-007) | `apparmor_profile_missing` | `MEDIUM` | AppArmor profile missing |
 | [`AMMIT-USER-001`](./AMMIT-USER-001) | `non_root_user` | `HIGH` | Runs as root |
+| [`AMMIT-USER-002`](./AMMIT-USER-002) | `root_group_membership` | `LOW` | Runs with the root group |

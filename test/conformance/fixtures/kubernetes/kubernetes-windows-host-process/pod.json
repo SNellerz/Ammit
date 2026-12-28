@@ -1,0 +1,48 @@
+{
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+    "name": "winhp",
+    "namespace": "synthetic",
+    "uid": "00000000-0000-4000-8000-000000000001"
+  },
+  "spec": {
+    "os": {
+      "name": "windows"
+    },
+    "hostNetwork": true,
+    "securityContext": {
+      "windowsOptions": {
+        "hostProcess": true
+      }
+    },
+    "containers": [
+      {
+        "name": "app",
+        "image": "synthetic/winhp@sha256:1ec341af7f9c33007b8e5fe20fd9380ad84c50e5305bd5b3d2d08cbe6aed8c72",
+        "command": [
+          "/app"
+        ],
+        "securityContext": {},
+        "resources": {
+          "limits": {
+            "memory": "64Mi"
+          }
+        }
+      }
+    ]
+  },
+  "status": {
+    "phase": "Running",
+    "containerStatuses": [
+      {
+        "name": "app",
+        "image": "synthetic/winhp@sha256:1ec341af7f9c33007b8e5fe20fd9380ad84c50e5305bd5b3d2d08cbe6aed8c72",
+        "imageID": "synthetic/winhp@sha256:1ec341af7f9c33007b8e5fe20fd9380ad84c50e5305bd5b3d2d08cbe6aed8c72",
+        "containerID": "containerd://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ready": true,
+        "restartCount": 0
+      }
+    ]
+  }
+}

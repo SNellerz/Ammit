@@ -327,7 +327,7 @@
         "value": "disable"
       },
       "remediation": {
-        "text": "Remove label=disable and apply an appropriate SELinux label.",
+        "text": "Remove label=disable or label=type:spc_t and apply an appropriate SELinux label.",
         "docker_run": "remove --security-opt label=disable"
       },
       "references": [
@@ -379,5 +379,5 @@
     "MEDIUM": 4
   },
   "verdict": "DEVOURED",
-  "ruleset": "2026.12"
+  "ruleset": "2026.12.1"
 }

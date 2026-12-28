@@ -11,7 +11,7 @@ title: "SELinux labeling disabled"
 
 ## What it checks
 
-Checks for explicitly disabled SELinux container labeling.
+Checks for disabled SELinux container labeling or the unconfined spc_t type.
 
 ## Why it matters
 
@@ -19,7 +19,7 @@ Disabling SELinux labels removes host-enforced isolation policy between the cont
 
 ## Remediation
 
-Remove label=disable and apply an appropriate SELinux label.
+Remove label=disable or label=type:spc_t and apply an appropriate SELinux label.
 
 **Docker:** `remove --security-opt label=disable`
 

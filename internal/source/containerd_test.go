@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -111,24 +112,32 @@ func TestContainerdOmittedNamespacesAreInferredHostAndRootUsesOCIField(t *testin
 	}
 }
 
-func TestContainerdBoundingCapabilitiesAreNotAddedCapabilities(t *testing.T) {
-	var info criInfo
-	err := json.Unmarshal([]byte(`{
-		"runtimeSpec":{"process":{"capabilities":{"bounding":[
-			"CAP_CHOWN","CAP_DAC_OVERRIDE","CAP_FSETID","CAP_NET_RAW","CAP_SETUID","CAP_SYS_ADMIN"
-		]}}}
-	}`), &info)
-	if err != nil {
-		t.Fatal(err)
+func TestContainerdCapabilitiesAreComparedWithDefault(t *testing.T) {
+	cases := []struct {
+		name, capabilities string
+		add, drop          []string
+		state              snapshot.ObservationState
+	}{
+		{"default subset", `{"bounding":["CAP_CHOWN","CAP_NET_RAW","CAP_SETUID"]}`, []string{}, []string{}, snapshot.ObservationObserved},
+		{"beyond default", `{"bounding":["CAP_CHOWN","CAP_SYS_MODULE","CAP_SYS_ADMIN"]}`, []string{"CAP_SYS_ADMIN", "CAP_SYS_MODULE"}, []string{}, snapshot.ObservationObserved},
+		{"explicitly empty", `{"bounding":[]}`, []string{}, []string{"ALL"}, snapshot.ObservationObserved},
+		{"omitted list", `{}`, []string{}, []string{"ALL"}, snapshot.ObservationInferred},
+		{"not reported", `null`, []string{}, []string{}, snapshot.ObservationNotRequested},
 	}
-	snap := (&ContainerdCollector{}).snapshot(snapshot.TargetRef{}, criContainer{}, info, nil, testTime())
-	if len(snap.Workload.CapabilitiesAdd) != 0 {
-		t.Fatalf("bounding set treated as additions: %v", snap.Workload.CapabilitiesAdd)
-	}
-	observation := containerdObservation(t, snap.Observations, "workload.capabilities")
-	value, ok := observation.Value.(map[string][]string)
-	if !ok || len(value["add"]) != 0 {
-		t.Fatalf("capability observation = %#v, want no additions", observation.Value)
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			var info criInfo
+			if err := json.Unmarshal([]byte(`{"runtimeSpec":{"process":{"capabilities":`+test.capabilities+`}}}`), &info); err != nil {
+				t.Fatal(err)
+			}
+			snap := (&ContainerdCollector{}).snapshot(snapshot.TargetRef{}, criContainer{}, info, nil, testTime())
+			if !reflect.DeepEqual(snap.Workload.CapabilitiesAdd, test.add) || !reflect.DeepEqual(snap.Workload.CapabilitiesDrop, test.drop) {
+				t.Fatalf("add = %v, drop = %v", snap.Workload.CapabilitiesAdd, snap.Workload.CapabilitiesDrop)
+			}
+			if got := containerdObservation(t, snap.Observations, "workload.capabilities").State; got != test.state {
+				t.Fatalf("state = %s, want %s", got, test.state)
+			}
+		})
 	}
 }
 

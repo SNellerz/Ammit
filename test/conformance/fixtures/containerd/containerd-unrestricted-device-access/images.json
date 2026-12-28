@@ -1,0 +1,13 @@
+{
+  "images": [
+    {
+      "id": "sha256:aa552cbc679ecd72bdead91be658f553f5ecd3738e79849dff26313430d9a221",
+      "repoTags": [],
+      "repoDigests": [
+        "synthetic/devall@sha256:ad6b6eda4eb89527598e04e72a7304f381d28223abfe8d25cd2bbfeb3a8982fb"
+      ],
+      "size": "1024",
+      "username": ""
+    }
+  ]
+}

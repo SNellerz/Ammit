@@ -39,6 +39,7 @@ type RuleCatalogEntry struct {
 	Remediation scan.Remediation        `json:"remediation"`
 	Inputs      []scan.InputRequirement `json:"inputs"`
 	Standards   []standards.Mapping     `json:"standards,omitempty"`
+	Sources     []string                `json:"sources,omitempty"`
 }
 
 type RulesReport struct {
